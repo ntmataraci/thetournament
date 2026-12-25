@@ -1,0 +1,54 @@
+﻿.seated #dot,.seated #where,.seated #look,.seated #hint{display:none!important}
+#salon{position:fixed;inset:0;background:#121819b8;backdrop-filter:blur(7px);padding:3vh 3vw;overflow:auto;z-index:3;color:#fff6df;text-align:center;font-size:clamp(13px,1.9vh,18px)}
+#salon article{--felt:#155245;max-width:1000px;margin:auto;min-height:94vh;border-radius:18px;overflow:hidden;border:1px solid #ae9162;background:radial-gradient(ellipse at center,var(--felt),#101e20);box-shadow:0 12px 65px #0008;display:flex;flex-direction:column}
+#salon .poker{--felt:#255675}#salon .domino{--felt:#753f45}
+#salon header,#salon footer{background:#111b1ec9;padding:1em 2em;color:#e8cea0}
+#salon header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;border-bottom:1px solid #eed9ac40}
+#salon h2{font:normal clamp(22px,3.6vh,36px) Georgia;margin:0;color:#fff5db}
+#salon main{flex:1;display:flex;flex-direction:column;justify-content:center;padding:1em;gap:1.3vh}
+#salon .row{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:.5em}
+#salon .caption{letter-spacing:.05em;font-weight:600}
+#salon footer .row{margin-top:.8em;min-height:3em}
+#salon button{border:1px solid #bf9f65;background:#f1d5a1;color:#211c15;border-radius:6px;padding:.7em 1.5em;font-weight:600;text-align:center}
+#salon .exit{background:transparent;color:#efdab1;font-size:.9em}
+#salon button:enabled:hover{filter:brightness(1.16);box-shadow:0 0 0 2px #fff7cd}
+#salon .result{font-size:1.2em;color:#fff3c2}
+#salon .card{display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;width:min(13vw,9vh);aspect-ratio:5/7;background:#fffaf0;border-radius:7%;box-shadow:1px 4px 6px #0004;padding:.25em;color:#152433;font:bold min(4vw,3.2vh) Georgia}
+#salon .card b{align-self:center;font-size:1.8em}
+#salon .red{color:#b42e38}
+#salon .back{background:repeating-linear-gradient(45deg,#713039 0 4px,#843f46 4px 6px);border:3px solid #ffedc9;align-items:center;justify-content:center;color:#ffedc9}
+#salon .empty{background:#09212844;border:1px dashed #e5d4ba66;box-shadow:none}
+#salon .chain{min-height:16vh;display:flex;align-content:center;justify-content:center;flex-wrap:wrap;gap:4px}
+#salon .tile{display:inline-flex;background:#fff7e3;color:#202328;border-radius:5px;box-shadow:0 3px #b9ad94;font:clamp(20px,4vh,42px)/1.12 "Segoe UI Symbol",sans-serif}
+#salon .tile i,#salon .dice i{display:inline-grid;grid-template:repeat(3,1fr)/repeat(3,1fr);vertical-align:middle;width:1.12em;height:1.12em;padding:.12em;place-items:center}
+#salon .tile b,#salon .dice b{width:73%;aspect-ratio:1;background:currentColor;border-radius:50%}
+#salon .dice i{background:#fff7e3;color:#281c15;border-radius:16%;box-shadow:0 3px #b9ad94}
+#salon .tile i+i{border-left:1px solid #9e9482}
+#salon .piece{background:transparent;padding:3px;border-color:#e8bc75}
+#salon .piece:disabled{opacity:.52;cursor:default;border-color:transparent}
+#salon .chosen{outline:3px solid #ffdc73;outline-offset:-2px}
+#salon .board{display:grid;grid-template-columns:repeat(12,1fr);grid-template-rows:repeat(2,1fr);height:clamp(255px,42vh,520px);width:min(100%,102vh);margin:auto;background:linear-gradient(90deg,#c89863 49%,#583624 49% 51%,#c89863 51%);border:8px solid #5c3827;border-radius:8px;box-shadow:0 6px 18px #0005}
+#salon .point{position:relative;display:flex;flex-direction:column;align-items:center;border:0;padding:0;background:none;border-radius:0;min-width:0}
+#salon .point:nth-child(n+13){flex-direction:column-reverse}
+#salon .point:before{content:'';position:absolute;inset:0 4% 7%;clip-path:polygon(0 0,100% 0,50% 100%);background:#773e2f}
+#salon .point:nth-child(even):before{background:#f3d8a5}
+#salon .point:nth-child(n+13):before{transform:rotate(180deg);inset:7% 4% 0}
+#salon .point small{position:relative;background:#462a1c;color:white;width:100%;font-size:.78em}
+#salon .point i{position:relative;display:grid;place-items:center;height:17%;max-width:93%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 33% 22%,#fff,#e8d6ae);box-shadow:0 2px 3px #0007,inset 0 0 0 2px #ac885d;font-style:normal}
+#salon .point .dark{background:radial-gradient(circle at 33% 22%,#515459,#101111);color:white;box-shadow:0 2px 3px #0006,inset 0 0 0 2px #111}
+#salon .point:disabled{cursor:default}
+#salon .start small{background:#096f64}
+#salon .target{background:#76ffd19e;outline:3px solid #97ffdf;outline-offset:-3px}
+#salon .dice{font:4.6vh/1 "Segoe UI Symbol",sans-serif;min-height:1em}
+@media(max-width:650px){#salon header,#salon footer{padding:.7em}#salon main{padding:.6em}#salon button{padding:.6em .8em}#salon .board{border-width:4px}}
+
+#salon .stakes{gap:clamp(14px,4vh,38px)}
+#salon .stakes .row{gap:1em}
+#salon .token{--ink:#a63532;width:3.7em;aspect-ratio:1;padding:0;border-radius:50%;border:5px dashed #ffeccc;background:var(--ink);color:white;box-shadow:0 4px 0 #0006,inset 0 0 0 3px var(--ink),inset 0 0 0 4px #fff8;font-size:1.1em}
+#salon .token:nth-child(2n){--ink:#295885}
+#salon .token:nth-child(3n){--ink:#227054}
+#salon .token:nth-child(4){--ink:#24212a}
+#salon .token[aria-pressed=true]:enabled{outline:3px solid #ffd982;outline-offset:4px;transform:translateY(-4px)}
+#salon .stakes input{width:7em;margin-left:.5em;background:#0b1e23;color:#fff5db;border:1px solid #bf9f65;border-radius:6px;text-align:center;padding:.55em;font:inherit}
+#salon .stakes output{color:#f8dfad}
+#salon .token:disabled,#salon [data-id="deal"]:disabled{opacity:.42;cursor:not-allowed}

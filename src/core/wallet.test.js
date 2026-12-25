@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import { createWallet } from './wallet.js';
+const mem = {}, store = { getItem: k => mem[k] ?? null, setItem: (k, v) => { mem[k] = v; } };
+const w = createWallet(store);
+assert.deepEqual([w.cash, w.chips], [1000, 0]);
+assert.equal(w.buy(500), true); assert.equal(w.buy(501), false); assert.equal(w.sell(501), false); assert.equal(w.buy(-5), false); assert.equal(w.buy(NaN), false);
+w.change(-20); assert.equal(w.sell(100), true);
+assert.deepEqual([w.cash, w.chips], [600, 380]);
+assert.deepEqual([createWallet(store).cash, createWallet(store).chips], [600, 380]);
+w.reset(); assert.deepEqual([w.cash, w.chips], [1000, 0]);
+mem.cuzdan = 'bozuk'; assert.equal(createWallet(store).cash, 1000);
+console.log('wallet ok');

@@ -1,0 +1,21 @@
+#purse{position:fixed;left:28px;top:50px;display:none;gap:18px;font-size:17px;font-variant-numeric:tabular-nums;text-shadow:0 1px 6px rgba(0,0,0,.7);pointer-events:none}
+.playing #purse{display:flex}.billiards #purse,.seated #purse{display:none}
+#purse b{font-weight:600}
+#cashier{position:fixed;inset:0;display:grid;place-items:center;background:rgba(20,16,13,.45)}
+#cashier[hidden]{display:none}
+#cashier article{width:min(620px,94vw);max-height:94vh;overflow:auto;background:#2b2520;border-radius:6px;padding:26px 30px}
+#cashier header{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:18px}
+#cashier h2{font:400 30px Georgia,serif;margin:0}
+#cashier header button{color:#ecd9ad;padding:6px 0}
+#cashier .sum{display:grid;grid-template-columns:1fr 1fr;gap:18px;border-block:1px solid rgba(236,217,173,.25);padding:14px 0;margin-bottom:20px}
+#cashier .sum span{display:block;color:#d9cbb6;font-size:15px}
+#cashier .sum strong{font:400 32px Georgia,serif;font-variant-numeric:tabular-nums}
+#cashier h3{font-size:16px;font-weight:600;margin:0 0 10px}
+#cashier .chips{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:22px}
+#cashier .chip{width:72px;height:72px;border-radius:50%;display:grid;place-items:center;text-align:center;font-weight:700;font-size:18px;color:#fff;border:7px dashed #f7f1e1;background:var(--c);background-clip:border-box}
+#cashier .chip:hover:not(:disabled){filter:brightness(1.2)}
+#cashier .all{padding:12px 16px;border:1px solid #ecd9ad;border-radius:3px;color:#ecd9ad}
+#cashier .all:hover:not(:disabled){background:#ecd9ad;color:#2b2520}
+#cashier button:disabled{opacity:.3;cursor:not-allowed}
+#cashier footer{color:#d9cbb6;line-height:1.5;min-height:3em}
+#newgame{color:#d9cbb6;padding:0 0 22px;margin-top:-12px}#newgame:hover{color:#fff}

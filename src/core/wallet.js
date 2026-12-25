@@ -1,0 +1,47 @@
+// Oyuncunun parası. 1 çip = 1 $. Tarayıcıda saklanır, sayfa yenilenince kaybolmaz.
+export const STAKE = 50;
+export const START_CASH = 1000;
+const KEY = 'cuzdan';
+const valid = n => Number.isFinite(n) && n >= 0;
+
+export function createWallet(store = globalThis.localStorage) {
+  let cash = START_CASH, chips = 0;
+  const listeners = new Set();
+  try { const s = JSON.parse(store.getItem(KEY)); if (s && valid(s.cash) && valid(s.chips)) ({ cash, chips } = s); } catch { /* bozuk kayıt: baştan başla */ }
+  const save = () => { store.setItem(KEY, JSON.stringify({ cash, chips })); listeners.forEach(f => f()); };
+  return {
+    get cash() { return cash; },
+    get chips() { return chips; },
+    wager() {
+      if (cash < STAKE) return null;
+      cash -= STAKE;
+      save();
+      let result = null;
+      return {
+        get active() { return result === null; },
+        get label() {
+          if (result === null) return 'İddia · ' + money(STAKE);
+          return result === 0 ? money(STAKE) + ' iade' : (result > 0 ? '+' : '−') + money(STAKE);
+        },
+        finish(outcome) {
+          if (result !== null || !Number.isFinite(outcome)) return;
+          result = Math.sign(outcome);
+          cash += STAKE * (1 + result);
+          save();
+        }
+      };
+    },
+    spend(n) {
+      if (!Number.isFinite(n) || n<=0 || n>cash) return false;
+      cash-=n; save(); return true;
+    },
+    buy(n) { if (!(n > 0) || n > cash) return false; cash -= n; chips += n; save(); return true; },
+    sell(n) { if (!(n > 0) || n > chips) return false; chips -= n; cash += n; save(); return true; },
+    // masada kazanılan / yatırılan çip
+    change(n) { if (!n) return; chips = Math.max(0, chips + n); save(); },
+    reset() { cash = START_CASH; chips = 0; save(); },
+    onChange(f) { listeners.add(f); f(); },
+  };
+}
+export const money = n => n.toLocaleString('tr-TR') + ' $';
+export const count = n => n.toLocaleString('tr-TR') + ' çip';

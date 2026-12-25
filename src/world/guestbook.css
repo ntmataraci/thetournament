@@ -1,0 +1,22 @@
+﻿.meeting #dot,.meeting #where,.meeting #hint,.meeting #look{display:none!important}
+#guestbook{position:fixed;inset:0;z-index:5;color:#fff6e1;overflow:auto;font:clamp(14px,1.85vh,18px) "Segoe UI",sans-serif}
+#guestbook.directory{background:#112423a6;backdrop-filter:blur(6px);padding:5vh 3vw}
+#guestbook article{background:#132b2af7;border:1px solid #b79863;border-radius:14px;box-shadow:0 12px 50px #0005;padding:1.3em 1.6em;max-width:800px;margin:auto}
+#guestbook header,#guestbook nav{display:flex;align-items:center;gap:.6em;flex-wrap:wrap}
+#guestbook header{justify-content:space-between}
+#guestbook h2{font:normal 1.75em Georgia;margin:0}
+#guestbook button{padding:.6em .8em;border:1px solid #f4d9a758;border-radius:6px;color:#f4d9a7}
+#guestbook button:hover,#guestbook button[aria-pressed=true]{color:#18312f;background:#f4d9a7}
+#guestbook small{color:#e5c68a;letter-spacing:.06em;font-size:.94em}
+#guestbook .roster{max-height:65vh;overflow:auto;scrollbar-color:#ba9b69 #142322;padding-right:.6em}
+#guestbook details{border-top:1px solid #f5dbac30}
+#guestbook summary{cursor:pointer;display:grid;grid-template-columns:3.4em 1fr 1.4fr 1fr;padding:.77em .3em;gap:.5em;align-items:center}
+#guestbook summary:hover,#guestbook details[open]{background:#ffffff0c}
+#guestbook summary small{border-left:5px solid var(--accent);padding-left:.55em}
+#guestbook summary span{color:#cbd9d0}
+#guestbook summary em{font-style:normal;text-align:right;color:#ebd1a2}
+#guestbook details p{margin:.1em 1em 1em 4.2em;color:#d0ded4;line-height:1.65}
+#guestbook.conversation{background:linear-gradient(transparent 45%,#10171587)}
+#guestbook.conversation article{position:absolute;inset:auto 3vw 4vh;border-top:5px solid var(--accent);max-height:88vh;overflow:auto}
+#guestbook.conversation p{font:1.25em/1.45 Georgia,serif}
+@media(max-width:650px){#guestbook article{padding:1em}#guestbook summary{grid-template-columns:3.2em 1fr}#guestbook summary span,#guestbook summary em{grid-column:2;text-align:left;font-size:.9em}}
