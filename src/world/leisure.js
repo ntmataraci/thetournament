@@ -38,7 +38,7 @@ export function findSeat(player,seats,npcs) {
 }
 
 const menu=[
-  ['Limonata',4,0xffca31],['Bira',6,0xdb8014],['Kırmızı şarap',9,0x8c1036],['Mavi Koy kokteyli',12,0x08bddb]
+  ['Limonata',0xffca31],['Bira',0xdb8014],['Kırmızı şarap',0x8c1036],['Mavi Koy kokteyli',0x08bddb]
 ];
 
 function tumbler(camera) {
@@ -60,7 +60,7 @@ function tumbler(camera) {
   return {root,liquid,head,lemon};
 }
 
-export function createLeisure(scene,player,seats,npcs,wallet) {
+export function createLeisure(scene,player,seats,npcs) {
   const camera=player.cam;
   if(!camera.parent) scene.add(camera);
   const glass=tumbler(camera);
@@ -79,9 +79,8 @@ export function createLeisure(scene,player,seats,npcs,wallet) {
       if(['KeyB','KeyE','KeyX'].includes(code)) {close();return true;}
       const item=menu[Number(code.match(/^(?:Digit|Numpad)([1-4])$/)?.[1])-1];
       if(item) {
-        if(!wallet.spend(item[1])) {panel.querySelector('small').textContent='Nakit yetersiz';return true;}
         drink=item;left=3;
-        glass.liquid.material.color.setHex(item[2]);
+        glass.liquid.material.color.setHex(item[1]);
         glass.head.visible=item===menu[1];
         glass.lemon.visible=item===menu[0] || item===menu[3];
         close();return true;
@@ -100,8 +99,8 @@ export function createLeisure(scene,player,seats,npcs,wallet) {
     }
     if(name && (code==='KeyB'||code==='KeyE') && !drink) {
       open=true;panel.hidden=false;
-      panel.innerHTML='<strong>'+name+'</strong>'+menu.map(([title,price],i)=>
-        '<div><b>'+(i+1)+'</b>'+title+'<span>'+price+' $</span></div>').join('')+
+      panel.innerHTML='<strong>'+name+'</strong>'+menu.map(([title],i)=>
+        '<div><b>'+(i+1)+'</b>'+title+'<span>Ücretsiz</span></div>').join('')+
         '<small>1 – 4 sipariş ver · B kapat</small>';
       return true;
     }

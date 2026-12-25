@@ -195,7 +195,7 @@ const setPlaying = v => {
   if (v) { started = true; document.activeElement?.blur(); } else { player.keys.clear(); menuAt = performance.now(); if (started) $('play').textContent = 'Devam et'; }
 };
 
-const leisure = createLeisure(scene,player,b.seats,npcs,wallet);
+const leisure = createLeisure(scene,player,b.seats,npcs);
 const salon = createSalon(tables, () => { invites.finish(); player.keys.clear(); lock(); }, audio, wallet);
 const cashier = createCashier(wallet, audio, () => { player.keys.clear(); lock(); }, () => { clock.reset(); league.reset(); });
 const league = createLeague({ scene, patch: addIndoor, wallet, clock, guests: GUESTS,

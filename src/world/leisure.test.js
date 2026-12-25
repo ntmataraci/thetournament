@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { PerspectiveCamera, Vector3 } from 'three';
 import { Builder } from '../core/builder.js';
 import { Player, Physics } from '../core/player.js';
-import { createWallet } from '../core/wallet.js';
 import { findSeat, barAt } from './leisure.js';
 
 test('rotated dining chair faces table, respects occupants and walls, restores standing position',()=>{
@@ -43,13 +42,8 @@ test('swim, dive, surface and exit in the pool and sea',()=>{
   }
 });
 
-test('both bars use cash and reject unaffordable orders',()=>{
+test('both bars are accessible on their respective floors',()=>{
   assert.ok(barAt({x:9.5,y:.08,z:41}));
   assert.ok(barAt({x:-34.95,y:4,z:5}));
   assert.ok(!barAt({x:-34.95,y:0,z:5}));
-  const wallet=createWallet({getItem(){return null;},setItem(){}});
-  wallet.buy(990);
-  assert.equal(wallet.spend(12),false);
-  assert.equal(wallet.spend(6),true);
-  assert.deepEqual([wallet.cash,wallet.chips],[4,990]);
 });

@@ -31,10 +31,6 @@ export function createWallet(store = globalThis.localStorage) {
         }
       };
     },
-    spend(n) {
-      if (!Number.isFinite(n) || n<=0 || n>cash) return false;
-      cash-=n; save(); return true;
-    },
     buy(n) { if (!(n > 0) || n > cash) return false; cash -= n; chips += n; save(); return true; },
     sell(n) { if (!(n > 0) || n > chips) return false; chips -= n; cash += n; save(); return true; },
     // masada kazanılan / yatırılan çip
