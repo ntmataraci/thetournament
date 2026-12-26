@@ -1,6 +1,7 @@
 import { F1, WING, heightAt } from './layout.js';
 import { SEATS } from './seats.js';
 import { isSwim, changingRoom } from './swimwear.js';
+import { GATHER, DISPERSE, gatherSpot } from './storyRules.js';
 import { holes } from '../games/golf.js';
 
 // Herkesin günü: saat -> iş. Saat, orada olunması gereken vakittir; yola erken çıkılır.
@@ -30,7 +31,7 @@ export const PLANS = {
   'guest-207': { day: { 7.6: 'room', 8.5: 'breakfast', 9.6: 'room', 12: 'bar', 14: 'room', 20.1: 'dinner', 22: 'dance', 24.4: 'sleep' } },
   'guest-208': { day: { 6.1: 'home', 7.4: 'breakfast', 8.6: 'home', 14: 'sea', 17.4: 'home', 19.35: 'dinner', 20.35: 'home', 21.8: 'sleep' } },
 };
-export const ACTIVITY = { home: 'Otelde', room: 'Odasında', sleep: 'Uyuyor', breakfast: 'Kahvaltıda', dinner: 'Akşam yemeğinde', pool: 'Havuzda', sea: 'Denizde yüzüyor', tennis: 'Tenis oynuyor', golf: 'Mini golf oynuyor', bar: 'Bahçe barında', dance: 'Dans pistinde', sing: 'Sahnede şarkı söylüyor' };
+export const ACTIVITY = { gather: 'Lobide toplanıyor', home: 'Otelde', room: 'Odasında', sleep: 'Uyuyor', breakfast: 'Kahvaltıda', dinner: 'Akşam yemeğinde', pool: 'Havuzda', sea: 'Denizde yüzüyor', tennis: 'Tenis oynuyor', golf: 'Mini golf oynuyor', bar: 'Bahçe barında', dance: 'Dans pistinde', sing: 'Sahnede şarkı söylüyor' };
 
 const E = Math.PI / 2, DAY = 1440;
 const ids = Object.keys(PLANS), order = act => ids.filter(id => Object.values(PLANS[id].day).includes(act));
@@ -43,6 +44,7 @@ export function spotsFor(def, act) {
   const seat = s => [{ ...s, y: F1, wait: 1e9, pose: 'sit', fix: true }];
   const [no, half] = plan.bed ?? [def.room, null], ry = no >= 200 ? F1 : 0, rx = roomX(no);
   switch (act) {
+    case 'gather': return [gatherSpot(i)];
     case 'breakfast': return seat(SEATS[i * 7 % SEATS.length]);
     case 'dinner': if (plan.table) return [{ ...plan.table, wait: 1e9, pose: 'sit', fix: true }]; return seat(SEATS[(i * 11 + 3) % SEATS.length]);
     case 'sleep': return [{ x: rx + 2.12, y: ry, z: 4.15 + (half === null || !shared(no) ? 0 : half ? .43 : -.43), yaw: E, wait: 1e9, pose: 'sleep', fix: true }];
@@ -89,3 +91,9 @@ export function actAt(rows, minutes) {
   for (const r of rows) { const d = ((m - r.from) % DAY + DAY) % DAY; if (d < bd) { bd = d; best = r; } }
   return best;
 }
+// İlk gün herkes 10:00'da lobide olacak şekilde yola çıkar
+export function gatherFrom(def, rows, speed) {
+  const act = actAt(rows, GATHER - 60).act, a = spotsFor(def, act)[0], b = spotsFor(def, 'gather')[0], via = changingRoom(def);
+  return GATHER - Math.min(100, 6 + (isSwim(act) ? distance(a, via) + distance(via, b) + 6 : distance(a, b)) / (speed * PACE) * 1.1);
+}
+export const gathering = (from, minutes) => minutes >= from && minutes < DISPERSE;

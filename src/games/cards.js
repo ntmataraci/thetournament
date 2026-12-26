@@ -34,8 +34,9 @@ export class Blackjack {
     if(action==='double') this.bet*=2;
     if(action!=='stand') this.player.push(this.deck.pop());
     if(action==='hit' && total(this.player)<21) return;
-    if(this.opponent && total(this.player)<=21) {this.turn=1;return;}
-    if(total(this.player)<=21) while(total(this.dealer)<17) this.dealer.push(this.deck.pop());
+    // Gerçek rakiple: önce biri, sonra öbürü oynar; stood ilk oynayanın bittiğini söyler
+    if(this.opponent && !this.stood && total(this.player)<=21) {this.turn=1;this.stood=true;return;}
+    if(!this.opponent && total(this.player)<=21) while(total(this.dealer)<17) this.dealer.push(this.deck.pop());
     this.finish();
   }
   bot() {
@@ -151,6 +152,7 @@ export class Poker {
     const cost=this.due+(action==='raise'?this.unit:0);
     const verb={fold:'çekildi',check:'pas geçti',raise:'artırdı',call:'gördü'}[action];
     if(i===1) this.log.push('Rakip '+verb);
+    this.last=[i,verb];
     if(action==='fold') {
       this.done=true;
       this.folded=i;

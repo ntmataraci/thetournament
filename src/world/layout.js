@@ -81,5 +81,6 @@ export const PLACES = [
   { name: 'Gösteri sahnesi', x: -3, y: 0, z: 44.5, yaw: Math.PI / 2 - .25 },
   { name: 'Mini golf', x: -25, y: 0, z: 46, yaw: Math.PI / 2 - .5 },
   { name: 'Tenis kortu', x: 41, y: 0, z: 30.8, yaw: Math.PI },
+  { name: 'Parasailing', x: 37.1, y: -.5, z: 84, yaw: Math.PI },
   { name: 'Kumsal', x: 0, y: -0.5, z: 66, yaw: 0.35 },
 ];

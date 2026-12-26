@@ -2,7 +2,7 @@
 import { START } from './clock.js';
 import { START_CASH } from './wallet.js';
 
-export const WEEK = 7 * 1440, END = START + WEEK; // ertesi pazartesi 07:00
+export const END = 6 * 1440 + 21 * 60;           // yedinci gün, pazar 21:00
 const FIRST = 10, LAST = 23;                      // misafirler her gün 10:00-23:00 arası saat başı oynar
 
 function rng(seed) { let a = seed >>> 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -36,8 +36,9 @@ export function createField(guests, seed, deals = []) {
   };
 }
 // Eşitlikte oyuncu öndedir
-export function rank(field, player) {
-  return [{ id: 'player', name: 'Sen', cash: player.cash, chips: player.chips, total: player.cash + player.chips }, ...field].sort((a, b) => b.total - a.total).map((r, i) => ({ ...r, place: i + 1 }));
+// others: odadaki arkadaşlar
+export function rank(field, player, others = []) {
+  return [{ id: 'player', name: 'Sen', cash: player.cash, chips: player.chips, total: player.cash + player.chips }, ...others, ...field].sort((a, b) => b.total - a.total).map((r, i) => ({ ...r, place: i + 1 }));
 }
 export function left(minutes) {
   const m = Math.max(0, Math.ceil(END - minutes)), d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60);

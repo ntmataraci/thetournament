@@ -13,7 +13,17 @@ canvas{display:block}
 h1{font:400 40px/1.1 Georgia,serif;margin:0 0 6px}
 #panel p{margin:0 0 28px;color:#d9cbb6;line-height:1.5}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-align:left}
-#play{background:#ecd9ad;color:#2b2520;padding:14px 20px;font-weight:600;border-radius:3px;margin-bottom:26px}
+#play{background:#ecd9ad;color:#2b2520;padding:14px 20px;font-weight:600;border-radius:3px;margin-bottom:10px}
+#actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#actions button{border:1px solid #ecd9ad66;border-radius:3px;padding:9px 2px;text-align:center;font-size:15px}
+#actions button:hover:enabled{background:#ecd9ad22}
+#actions button:disabled{opacity:.5;cursor:default}
+#slots{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+#slots button[aria-pressed=true]{border-color:#ecd9ad;background:#ecd9ad22;color:#ffe6ab}
+#slots small{display:block;margin-top:4px;font-size:12px;color:#e1d3bd}
+#actions #newgame{grid-column:1/-1;border:none;color:#ecd9ad}
+#saveStatus{grid-column:1/-1;font-size:13px;text-align:center;color:#e1d3bd}
+#actions{margin-bottom:14px}
 #play:hover{background:#fff0cc}#play:disabled{opacity:.6;cursor:wait}
 #places{display:grid;grid-template-columns:1fr 1fr;gap:0 18px;margin-bottom:24px}
 #places button{padding:9px 0;border-bottom:1px solid rgba(236,217,173,.22)}#places button:hover{color:#ecd9ad}
@@ -24,6 +34,7 @@ button:focus-visible{outline:2px solid #ecd9ad;outline-offset:2px}
 #hint{position:fixed;left:50%;top:58%;transform:translateX(-50%);background:rgba(43,37,32,.8);padding:8px 14px;border-radius:3px;display:none}
 #look{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);text-shadow:0 1px 6px #000;display:none;pointer-events:none}
 #dot{position:fixed;left:50%;top:50%;width:4px;height:4px;margin:-2px;border-radius:50%;background:#fff;opacity:.7}
+#news{position:fixed;z-index:6;left:50%;top:9%;transform:translateX(-50%);background:#132b2af2;border:1px solid #b79863;border-radius:8px;padding:8px 16px;pointer-events:none;max-width:90vw}
 #fps{position:fixed;right:16px;top:12px;font-size:13px;text-shadow:0 1px 4px #000;display:none}
 #muted{position:fixed;right:16px;bottom:22px;font-size:13px;background:rgba(43,37,32,.75);padding:5px 10px;border-radius:3px;color:#ecd9ad;pointer-events:none}
 #clock{position:fixed;left:28px;top:18px;font-size:17px;text-shadow:0 1px 6px rgba(0,0,0,.7);pointer-events:none;display:none}#clock b{font:400 22px Georgia,serif;font-variant-numeric:tabular-nums lining-nums;margin-right:14px}
@@ -53,15 +64,22 @@ button:focus-visible{outline:2px solid #ecd9ad;outline-offset:2px}
 </style>
 </head>
 <body>
-<div id="dot"></div><div id="where"></div><div id="clock"></div><div id="hint"></div><div id="look">Etrafa bakmak için ekrana tıkla</div><div id="fps"></div><div id="muted" hidden>Ses kapalı (M)</div>
+<div id="dot"></div><div id="where"></div><div id="clock"></div><div id="hint"></div><div id="look">Etrafa bakmak için ekrana tıkla</div><div id="fps"></div><div id="news" role="status" hidden></div><div id="muted" hidden>Ses kapalı (M)</div>
 <div id="carom" hidden><div><strong></strong><progress max="1" value="0"></progress></div>
 <aside id="strike"><i><b></b></i><span>Vuruş noktası<small>W A S D · Ayarla</small><small>C · Merkezle</small></span></aside>
 <div>Fare veya ← → ile nişan al · Sol tık veya Boşluk tuşunu basılı tutup bırak · Maç sonu R rövanş · 50 $ · E ayrıl</div></div>
 <div id="menu"><div id="panel">
-  <h1>The Tournament</h1><p>Mavi Koy Oteli. Bir hafta sonra, pazartesi 07:00’de parası ve çipi en çok olan turnuvayı kazanır.</p>
+  <h1>The Tournament</h1><p>Mavi Koy Oteli’nde yedi gün. Pazar 21:00’de parası ve çipi en çok olan kazanır. İlk toplantı bugün 10:00’da, lobide.</p>
   <button id="play" disabled>Dünya hazırlanıyor…</button>
+  <div id="actions">
+    <div id="slots" role="group" aria-label="Kayıt yuvaları"></div>
+    <div id="saveStatus" role="status"></div>
+    <button id="saveGame" disabled>Oyunu kaydet</button>
+    <button id="loadGame" disabled>Oyunu yükle</button>
+    <button id="newgame" disabled>Yeni oyun</button>
+  </div>
   <div id="places"></div><div id="times"></div>
-  <div id="keys"><b>W A S D</b><span>yürü, yüz</span><b>Shift</b><span>koş / hızlı yüz</span><b>C</b><span>suda basılı tutarak dal</span><b>X</b><span>otur / kalk</span><b>B / H</b><span>bar menüsü / yudumla</span><b>Boşluk</b><span>zıpla</span><b>E</b><span>kapı aç / kapat, oyun masasına otur / ayrıl</span><b>V</b><span>oyun alanında misafir davet et</span><b>Q</b><span>misafirle konuş</span><b>N</b><span>misafir rehberi</span><b>L</b><span>liderlik tablosu</span><b>F</b><span>uçuş kamerası (Boşluk yukarı, C aşağı)</span><b>T</b><span>zamanı hızlandır (1× / 10× / 30×)</span><b>G</b><span>grafik kalitesi</span><b>M</b><span>sesi aç / kapat</span><b>Esc</b><span>menüyü aç / oyuna dön</span></div>
+  <div id="keys"><b>W A S D</b><span>yürü, yüz</span><b>Shift</b><span>koş / hızlı yüz</span><b>C</b><span>suda basılı tutarak dal</span><b>X</b><span>otur / kalk</span><b>E</b><span>odandaki yatakta uyu (105, 206)</span><b>E</b><span>sahildeki iskelenin ucunda parasailing (08:00 – 19:00)</span><b>B / H</b><span>bar menüsü / yudumla</span><b>Boşluk</b><span>zıpla</span><b>E</b><span>kapı aç / kapat, oyun masasına otur / ayrıl</span><b>V</b><span>oyun alanında misafir davet et</span><b>Q</b><span>misafirle ya da çalışanla konuş, dertleş</span><b>O</b><span>odandaki arkadaşınla masa oyunu</span><b>Enter</b><span>odadakilere yaz</span><b>N</b><span>misafir rehberi</span><b>L</b><span>liderlik tablosu</span><b>F</b><span>uçuş kamerası (Boşluk yukarı, C aşağı)</span><b>T</b><span>zamanı hızlandır (1× / 10× / 30×)</span><b>G</b><span>grafik kalitesi</span><b>M</b><span>sesi aç / kapat</span><b>Esc</b><span>menüyü aç / oyuna dön</span></div>
 </div><div></div></div>
 <script type="module" src="/src/main.js"></script>
 </body></html>

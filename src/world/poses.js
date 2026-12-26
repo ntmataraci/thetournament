@@ -13,7 +13,7 @@ export function rig(body) {
   return bones;
 }
 // Kemiği gövdenin eksenine göre döndürür (kemiğin kendi eksenlerinden bağımsız)
-function turn(n, key, axis, a) {
+export function turn(n, key, axis, a) {
   const b = n.bones[key]; if (!b || !a) return;
   p.identity(); for (let o = b.parent; o && o !== n.body; o = o.parent) p.premultiply(o.quaternion);
   q.setFromAxisAngle(axis, a); b.quaternion.premultiply(p.clone().invert().multiply(q).multiply(p));

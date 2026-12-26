@@ -26,6 +26,7 @@ export function fitShoes(mesh) {
   }
 }
 
+export const blood = { value: 0 }; // 1: çizmelerde kan lekeleri
 export function dressReceptionist(body) {
   body.updateMatrixWorld(true);
   const mesh = body.getObjectByProperty('isSkinnedMesh',true);
@@ -42,8 +43,12 @@ export function dressReceptionist(body) {
   const material = mesh.material;
   material.customProgramCacheKey = () => 'reception-uniform';
   material.onBeforeCompile = shader => {
+    shader.uniforms.blood = blood;
     shader.vertexShader = 'attribute float region; varying float part; varying vec3 tailoring;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntailoring = position; part = region;');
-    shader.fragmentShader = 'varying float part; varying vec3 tailoring;\n' + shader.fragmentShader.replace('#include <map_fragment>', `
+    shader.fragmentShader = `uniform float blood; varying float part; varying vec3 tailoring;
+      float bh(vec3 p){ return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453); }
+      float bn(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(mix(bh(i),bh(i+vec3(1,0,0)),f.x),mix(bh(i+vec3(0,1,0)),bh(i+vec3(1,1,0)),f.x),f.y),mix(mix(bh(i+vec3(0,0,1)),bh(i+vec3(1,0,1)),f.x),mix(bh(i+vec3(0,1,1)),bh(i+vec3(1,1,1)),f.x),f.y),f.z); }
+` + shader.fragmentShader.replace('#include <map_fragment>', `
       #include <map_fragment>
       float h = tailoring.y, width = abs(tailoring.x);
       vec3 fabric = diffuseColor.rgb;
@@ -51,6 +56,8 @@ export function dressReceptionist(body) {
       bool skin = part > .45 && part < 1.55 && (h > 1.37 || h < .79);
       if (h < .565) {
         diffuseColor.rgb = lightness * vec3(.46,.52,.69);
+        float splash = bn(tailoring*vec3(34.,24.,34.))*.65 + bn(tailoring*vec3(95.,70.,95.))*.35;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.30,.006,.008), blood*smoothstep(.0,.05,splash-.5-h*.42));
       } else if (!skin && h < 1.431) {
         bool shirt = h > 1.11 && width < .075 && tailoring.z > 0. && fabric.b > fabric.r*.44;
         if (shirt) {

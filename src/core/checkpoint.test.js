@@ -1,0 +1,51 @@
+﻿import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createCheckpoint } from './checkpoint.js';
+import { createClock } from './clock.js';
+import { createWallet } from './wallet.js';
+import { createSaves } from './saves.js';
+
+test('elle kayıt yeni oyundan sonra konumu, kapıları, zamanı, parayı ve maçları geri getirir', () => {
+  const map = new Map();
+  const store = { getItem:k=>map.get(k) ?? null, setItem:(k,v)=>map.set(k,v), removeItem:k=>map.delete(k) };
+  const slot = createCheckpoint(store);
+  assert.equal(slot.read(), null);
+  const clock = createClock(store), wallet = createWallet(store), saves = createSaves(store);
+  clock.skipTo(13);
+  wallet.buy(100);
+  store.setItem('turnuva', JSON.stringify({seed:42}));
+  saves.part('salon', () => [{at:3}]);
+  const player = { pos:{x:1,y:-2,z:80}, yaw:2, pitch:-.2, fly:false };
+  slot.save(player, [{open:false},{open:true}], clock, wallet, saves);
+  player.pos.x = 12;
+  wallet.reset();
+  clock.reset();
+  saves.reset();
+  store.removeItem('turnuva');
+  const data = slot.read();
+  assert.equal(data.pose.x, 1);
+  assert.deepEqual(data.open, [1]);
+  slot.restore(data);
+  assert.equal(createWallet(store).chips, 100);
+  assert.equal(createClock(store).hour, 13);
+  assert.equal(JSON.parse(store.getItem('turnuva')).seed, 42);
+  assert.deepEqual(createSaves(store).part('salon', () => []), [{at:3}]);
+  assert.deepEqual(slot.read(), data);
+});
+
+test('üç yuva bağımsızdır ve eski kayıt ilk yuvada kalır', () => {
+  const map = new Map();
+  const store = { getItem:k=>map.get(k) ?? null, setItem:(k,v)=>map.set(k,v) };
+  store.setItem('turnuva', '{"seed":42}');
+  const clock = createClock(store), wallet = createWallet(store), saves = createSaves(store);
+  const slots = [1,2,3].map(n => createCheckpoint(store,n));
+  const save = (slot,x) => slot.save({pos:{x,y:0,z:0},yaw:0,pitch:0},[],clock,wallet,saves);
+  save(createCheckpoint(store),1);
+  assert.equal(JSON.parse(map.get('maviKoy.kayit.v1')).pose.x,1);
+  assert.deepEqual(slots.map(s=>s.occupied()),[true,false,false]);
+  save(slots[1],2);
+  save(slots[2],3);
+  save(slots[1],4);
+  assert.deepEqual(slots.map(s=>s.read().pose.x),[1,4,3]);
+  assert.throws(()=>createCheckpoint(store,4),RangeError);
+});

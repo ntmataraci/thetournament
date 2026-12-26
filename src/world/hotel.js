@@ -1,3 +1,4 @@
+import { DOOR } from './omenRules.js';
 import * as THREE from 'three';
 import { M, printMat } from '../core/materials.js';
 import { F1, CEIL, ROOF, WING, HOTEL_NAME } from './layout.js';
@@ -122,6 +123,10 @@ export function createHotel(b) {
   for (let i = 0; i < n; i++) { const top = (i + 1) * rise, z1 = n * run - i * run; b.slab(M.oak, sx0, sx1, top - .1, top, z1 - run - .03, z1); b.collide(sx1 - .03, sx1 + .03, top - .1, top + 1, z1 - run, z1); b.rod(M.white, [sx1 + .02, top - .1, z1 - run / 2], [sx1 + .02, top + .95, z1 - run / 2], .008, 6); }
   b.rod(M.oak, [sx1 + .02, .95 + rise, n * run], [sx1 + .02, F1 + .95, 0], .03); b.rod(M.white, [sx1 + .02, -.1, n * run], [sx1 + .02, F1 - .2, 0], .07); b.rod(M.white, [sx0 + .1, -.1, n * run], [sx0 + .1, F1 - .2, 0], .07);
   rail(b, 'x', sx1, 11.9, -.05, F1);
+  // merdiven altı: demir kapılı bodrum girişi (kapı kanadı omens.js'te)
+  wall(b, M.plaster, 'x', sx0, sx1, DOOR.z, 0, 3.55, [[DOOR.x, DOOR.x + DOOR.w, 0, DOOR.h]]); b.collide(DOOR.x, DOOR.x + DOOR.w, 0, DOOR.h, DOOR.z - .1, DOOR.z + .1);
+  for (let i = 0; i < n; i++) { const z1 = n * run - i * run, z0 = Math.max(z1 - run, DOOR.z); if (z1 > z0) b.slab(M.plaster, sx1 - .06, sx1, 0, (i + 1) * rise - .1, z0, z1); }
+  b.lamp(10.4, 2.9, 4.4, 0xffdcb0, 7, 6); // kazananlar duvarı
   // resepsiyon
   b.slab(M.travertine, 4.6, 11, 0, 1.08, -6.6, -6.1); b.slab(M.marble, 4.5, 11.1, 1.08, 1.14, -6.8, -5.95); b.slab(M.oak, 4.6, 11, .74, .78, -7.3, -6.6);
   for (let i = 0; i < 62; i++) b.box(M.oak, .05, 3.6, .06, 4.5 + i * .12, 0, -9.85); b.quad(sign(HOTEL_NAME, 'RESEPSİYON', { bg: '#cbbfb1', fg: '#4a3b30', glow: .25 }), 2.8, .7, 7.8, 2.35, -9.78);

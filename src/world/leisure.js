@@ -60,7 +60,7 @@ function tumbler(camera) {
   return {root,liquid,head,lemon};
 }
 
-export function createLeisure(scene,player,seats,npcs) {
+export function createLeisure(scene,player,seats,npcs,audio) {
   const camera=player.cam;
   if(!camera.parent) scene.add(camera);
   const glass=tumbler(camera);
@@ -83,12 +83,15 @@ export function createLeisure(scene,player,seats,npcs) {
         glass.liquid.material.color.setHex(item[1]);
         glass.head.visible=item===menu[1];
         glass.lemon.visible=item===menu[0] || item===menu[3];
+        audio?.drinkSound?.('pour',item[0]);
         close();return true;
       }
       close();
     }
     if(code==='KeyH' && drink && !sip && !player.swim && !player.fly) {
-      sip=1;return true;
+      sip=1;
+      audio?.drinkSound?.('sip',drink[0]);
+      return true;
     }
     if(player.seat && ['KeyE','KeyX','Space','KeyF'].includes(code)) {
       player.stand();return code!=='KeyF';

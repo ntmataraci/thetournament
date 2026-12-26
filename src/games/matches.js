@@ -2,10 +2,11 @@ import { Carom, R } from '../core/carom.js';
 import { MiniGolf, cup, holes } from './golf.js';
 
 export const names={blackjack:'Blackjack',poker:'Texas Hold’em',domino:'Domino',tavla:'Tavla',carom:'Üç top bilardo',golf:'Mini golf',tennis:'Tenis'};
-export function rival(guest,type) {
+// temper: karakterin o anki ruh hâli; gece içen, yenilince hırslanan...
+export function rival(guest,type,{skill=0,risk=0}={}) {
   const favorite=guest.favorite===names[type];
   return {id:guest.id,name:guest.name,color:guest.colors[0],favorite,
-    skill:favorite ? .88 : .45+(guest.room%5)*.075, risk:((guest.room*7)%11)/10};
+    skill:Math.max(.2,(favorite ? .88 : .45+(guest.room%5)*.075)+skill), risk:Math.min(1,((guest.room*7)%11)/10+risk)};
 }
 
 export class TableMatch {

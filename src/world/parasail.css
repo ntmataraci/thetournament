@@ -1,0 +1,4 @@
+#parasail{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);max-width:94vw;padding:10px 20px;text-align:center;background:#142a2ad9;color:#fff6e3;border-radius:10px;pointer-events:none}
+#parasail strong{display:block;font:400 22px Georgia,serif;color:#ffe0a4;font-variant-numeric:tabular-nums lining-nums}
+#parasail span{font-size:14px}
+#parasail[hidden],.parasailing #look,.parasailing #hint,.parasailing #where{display:none!important}

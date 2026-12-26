@@ -4,6 +4,7 @@ import { Blackjack, Poker, rank, suit, total, categories, best } from './cards.j
 import { Domino } from './domino.js';
 import { TableMatch } from './matches.js';
 import { pack, revive } from '../core/saves.js';
+import { mirror, accept } from '../net/mirror.js';
 import { Tavla, BAR, OFF, legal } from './tavla.js';
 import './salon.css';
 
@@ -53,8 +54,8 @@ function dominoView(g,selected) {
   return {
     board:label('Rakip · '+g.hands[1].length+' taş   /   Yerde '+g.stock.length)+
       (g.done?row(g.hands[1].map(tile).join('')):'')+
-      '<div class="chain">'+(g.line.map(tile).join('')||'İlk taşı seç')+'</div>'+
-      label(g.line.length?'Sol uç '+ends[0]+'   /   Sağ uç '+ends[1]:'Çift altılı')+row(rack),
+      '<div class="chain">'+(g.line.map(tile).join('')||'İlk taş en büyük çift olmalı')+'</div>'+
+      label(g.line.length?'Sol uç '+ends[0]+'   /   Sağ uç '+ends[1]:(g.turn?'Rakip açıyor':'Sen açıyorsun')+' · En büyük çift')+row(rack),
     note:g.done?'Kalan puanlar · Sen '+g.sums[0]+' / Rakip '+g.sums[1]:[g.message,g.turn||!g.line.length?'':!moves.length?'Oynanabilir taş yok.':selected===null?'Uçlardan biriyle eşleşen taşı seç.':'Taşın yerleşeceği ucu seç.'].filter(Boolean).join(' · '),
     actions
   };
@@ -90,7 +91,7 @@ function tavlaView(g,selected) {
 const need={blackjack:10,poker:40};
 // Bu elde şu ana kadar masaya koyduğum çip
 const staked=g=>g instanceof Blackjack?g.bet:(g.pot+g.paid[0]-g.paid[1])/2;
-export function createSalon(tables,onExit,audio,wallet,saves) {
+export function createSalon(tables,onExit,audio,wallet,saves,onHand=()=>{}) {
   const sound=audio.tableSound;
   const panel=document.createElement('section');
   panel.id='salon';
@@ -143,6 +144,78 @@ export function createSalon(tables,onExit,audio,wallet,saves) {
     wallet.change(now-table.booked);
     table.booked=now;
   }
+  /* ---- Arkadaşla maç: durum yalnız hamleden sonra, aynalanmış olarak gönderilir ---- */
+  const push=k=>table.duel.send({k,type:table.type,game:mirror(table.type,pack(table.game))});
+  function newSeries() {
+    if(need[table.type] || (table.series && table.series.winner===null)) return;
+    table.series=new TableMatch(table.type);
+  }
+  function ready() {
+    const d=table.duel;
+    if(d.mine) return;
+    if(!table.bet?.active && !(table.bet=wallet.wager())) return;
+    d.mine=true;
+    d.send({k:'ready'});
+    dealDuel();
+  }
+  function dealDuel() { // kartları daveti gönderen dağıtır
+    const d=table.duel;
+    if(!d.dealer || !d.mine || !d.theirs) return;
+    d.mine=d.theirs=false;
+    newSeries();
+    const first=table.round++%2;
+    const g=table.game=table.type==='blackjack'?new Blackjack(table.opponent):new games[table.type](first);
+    if(table.type==='blackjack' && !g.done) g.turn=first;
+    g.opponent=table.opponent;
+    selected=null;
+    push('deal');
+    sound(table.type==='tavla'?'dice':table.type==='domino'?'domino':'card',4);
+  }
+  // Bahis masadayken bırakan kaybeder; eller arasında para iade edilir
+  const forfeit=()=>!!table.bet?.active && !!table.game && (table.series?table.series.winner===null:!table.game.done);
+  function receive(m) {
+    const d=table?.duel;
+    if(!d) return;
+    if(m.k==='ready') {d.theirs=true;dealDuel();}
+    else if(m.k==='quit') {
+      const won=m.forfeit===true && forfeit(), name=table.opponent.name;
+      if(table.bet?.active) table.bet.finish(won?1:0);
+      close();
+      d.ended(won?name+' maçı bıraktı. Bahis senin!':name+' masadan kalktı.');
+      return;
+    }
+    else {
+      const state=accept(table.type,m.game);
+      if(!state || (m.k==='move' && !(table.game?.turn===1 && !table.game.done))) return;
+      if(m.k==='deal') {
+        if(d.dealer) return;
+        d.mine=d.theirs=false;
+        newSeries();
+        table.game=revive(new games[table.type](),state);
+        table.game.done=!!state.done;
+        table.game.opponent=table.opponent;
+        selected=null;
+        sound(table.type==='tavla'?'dice':table.type==='domino'?'domino':'card',4);
+      } else if(m.k==='move') moveWithSound(table.game,()=>revive(table.game,state));
+      else return;
+    }
+    render();
+  }
+  function abandon() { // bağlantı koptu ya da oyun kapanıyor: para iade
+    if(!table?.duel) return;
+    table.duel.send({k:'quit',forfeit:false});
+    if(table.bet?.active) table.bet.finish(0);
+    close();
+  }
+  function duel({type,opponent,dealer,send,ended}) {
+    table={type,opponent,score:0,round:0,duel:{dealer,send,ended,mine:false,theirs:false}};
+    selected=null;
+    panel.hidden=false;
+    document.body.classList.add('seated');
+    ready();
+    render();
+  }
+  const waiting=()=>table.duel.mine?table.opponent.name+' bekleniyor…':'';
   function deal() {
     if(cashGame(table) && !table.bet?.active) {
       table.bet=wallet.wager(table.opponent?.id);
@@ -185,13 +258,17 @@ export function createSalon(tables,onExit,audio,wallet,saves) {
   function render() {
     clearTimeout(timer);
     const {game:g,type,series}=table;
+    if(!g && table.duel) {
+      panel.innerHTML=`<article class="${type}"><header><h2>${names[type]}</h2>${button('exit','Ayrıl · E','exit')}</header><main>${label(waiting()||insufficient)}</main></article>`;
+      return;
+    }
     if(!g) return cashGame(table)?broke():chooseStake();
     settle();
     const isCard=g instanceof Blackjack || g instanceof Poker;
     const view=isCard?cardView(g,table.opponent?Infinity:wallet.chips):g instanceof Domino?dominoView(g,selected):tavlaView(g,selected);
     if(g instanceof Blackjack && table.opponent) {
       view.note='21’e en yakın el kazanır. Nakit iddia sabittir.';
-      if(g.turn===1) view.board=label('Rakip · '+total(g.dealer))+cards(g.dealer)+label('Sen · '+total(g.player))+cards(g.player);
+      if(g.turn===1 && (!table.duel || g.stood)) view.board=label('Rakip · '+total(g.dealer))+cards(g.dealer)+label('Sen · '+total(g.player))+cards(g.player);
     }
     let actions=view.actions, note=view.note;
     if(g.done && series) {
@@ -201,23 +278,28 @@ export function createSalon(tables,onExit,audio,wallet,saves) {
       const hand=g.result?(g.result>0?'Sen':'Rakip')+' +'+series.award+' puan':'El berabere';
       const outcome=over?(series.winner?'Maçı Rakip kazandı':'Maçı kazandın!'):'';
       note=[reason,hand,outcome].filter(Boolean).join(' · ');
-      if(over) table.bet.finish(series.winner?-1:1);
+      if(over && table.paid!==g) table.bet.finish(series.winner?-1:1); // rövanş bahsi eski elle kapanmasın
+      if(over) table.paid=g;
+      if(!over && !table.duel && !g.felt && g.result) onHand(table.opponent,-g.result);
+      g.felt=true;
       actions=button('next',over?'Yeni maç · '+price:'Sonraki el','',short(table));
     } else if(g.done) {
       if(!g.counted) {table.score+=g.result;g.counted=true;}
       const result=g.result>0?'Kazandın':g.result<0?'Kaybettin':'Berabere';
       const reason=g.folded!==undefined?(g.folded?'Rakip çekildi':'Çekildin'):'';
       note=[reason,result+(g.result?' · '+(g.result>0?'+':'')+g.result+(isCard?' çip':' puan'):'')].filter(Boolean).join(' — ');
-      table.bet?.finish(g.result);
+      if(table.paid!==g) table.bet?.finish(g.result);
+      table.paid=g;
       actions=button('next',table.bet?'Yeni el · '+price:'Yeni el · Bahis seç','',short(table));
       if(!table.bet && short(table)) note+=' · Yeni el için '+need[type]+' çip gerekir, kasadan alabilirsin.';
     } else if(g.turn===1) {
       actions='<span>Rakip oynuyor…</span>';
-      timer=setTimeout(()=>{
+      if(!table.duel) timer=setTimeout(()=>{
         moveWithSound(g,()=>g instanceof Poker ? g.play(g.bot()) : g.bot());
         render();
       },g instanceof Tavla?420:650);
     }
+    if(g.done && table.duel?.mine) actions='<span>'+waiting()+'</span>';
     if(table.bet && short(table)) note+=' · '+insufficient;
     const scoreboard=series
       ? 'Sen '+series.points[0]+' – '+series.points[1]+' '+(table.opponent?.name??'Rakip')+' · Hedef '+series.goal+' puan'
@@ -268,7 +350,18 @@ export function createSalon(tables,onExit,audio,wallet,saves) {
   function broke() {
     panel.innerHTML=`<article class="${table.type}"><header><h2>${names[table.type]}</h2>${button('exit','Ayrıl · E','exit')}</header><main>${label(insufficient)}</main></article>`;
   }
-  function leave() {
+  function leave(force=false) {
+    if(table?.duel) {
+      if(force===true) return abandon();
+      const lose=forfeit();
+      if(lose && !confirm('Maçı bırakırsan bahsi '+table.opponent.name+' kazanır. Bırakılsın mı?')) return;
+      if(!table?.duel) return;
+      table.duel.send({k:'quit',forfeit:lose});
+      if(table.bet?.active) table.bet.finish(lose?-1:0);
+    }
+    close();
+  }
+  function close() {
     clearTimeout(timer);
     audio.stopTable();
     panel.hidden=true;
@@ -297,9 +390,11 @@ export function createSalon(tables,onExit,audio,wallet,saves) {
       deal();
       return render();
     }
+    const before=table.duel && JSON.stringify(pack(g));
     if(id==='next') {
       if(!g.done || short(table)) return;
-      if(cashGame(table)) deal();
+      if(table.duel) ready();
+      else if(cashGame(table)) deal();
       else table.game=null;
     }
     else if(g.done || g.turn===1) return;
@@ -325,11 +420,14 @@ export function createSalon(tables,onExit,audio,wallet,saves) {
         else selected=selected===i?null:i;
       }
     } else moveWithSound(g,()=>g.play(id));
+    if(table.duel && table.game===g && JSON.stringify(pack(g))!==before) push('move');
     render();
   };
   return {
     get active() {return !!table;},
-    nearby,leave,refund,
+    get opponent() {return table?.opponent ?? null;},
+    nearby,leave,refund,duel,receive,abandon,
+    get dueling() {return !!table?.duel;},
     hint:t=>'E · '+names[t.type]+(t.bet?.active || (t.game && !t.game.done)?' · Devam et':cashGame(t)?' · '+price+' iddia':' oyna'),
     enter(t,opponent=null) {
       if(opponent) {

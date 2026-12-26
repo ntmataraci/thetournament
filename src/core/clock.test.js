@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createClock } from './clock.js';
+import { createClock, PLAY_RATE } from './clock.js';
 const mem = {}, store = { getItem: k => mem[k] ?? null, setItem: (k, v) => { mem[k] = v; }, removeItem: k => { delete mem[k]; } };
 const c = createClock(store);
 assert.equal(c.text, 'Pazartesi 07:00'); assert.equal(c.meal.id, 'breakfast');
@@ -9,4 +9,5 @@ c.skipTo(10.5); assert.equal(c.meal, null); c.skipTo(19); assert.equal(c.meal.id
 assert.equal(createClock(store).text, 'Pazartesi 19:00');
 c.skipTo(22); assert.equal(c.meal, null); c.skipTo(7); assert.equal(c.text, 'Salı 07:00');
 c.skip(6 * 1440); assert.equal(c.day, 'Pazartesi'); c.reset(); assert.equal(createClock(store).text, 'Pazartesi 07:00');
+c.advance(600, PLAY_RATE); assert.equal(c.text, 'Pazartesi 08:00');
 console.log('clock ok');

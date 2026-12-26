@@ -3,14 +3,21 @@ import { GUESTS } from './guests.js';
 import { ACTIVITY } from './schedule.js';
 import './guestbook.css';
 import { names } from '../games/matches.js';
+import { CHARACTERS } from './characters.js';
+import { fullName } from './feelings.js';
+import { LAYERS } from './memory.js';
 
-export function createGuestbook(npcs,player,physics,onExit,invites) {
+export function createGuestbook(npcs,player,physics,onExit,invites,feelings,clock,omens) {
+  const memory=feelings.memory;
+  const known=id=>memory.of(id).heard>=2;
+  const record=id=>{const m=memory.of(id);return m.won+m.lost?`Aranızdaki maçlar: sen ${m.lost}, o ${m.won}`:'Henüz oynamadınız';};
+  const hearts=id=>'♥'.repeat(Math.min(5,memory.of(id).trust))+'♡'.repeat(Math.max(0,5-memory.of(id).trust));
   const view=document.createElement('section');
   view.id='guestbook';
   view.hidden=true;
   document.body.append(view);
   let current=null;
-  let options=[];
+  let options=[], asks=[];
   function invite(index) {
     const option=options[index];
     if(!option) return;
@@ -44,7 +51,7 @@ export function createGuestbook(npcs,player,physics,onExit,invites) {
     const p=player.pos;
     let closest, distance=2.55;
     for(const n of npcs.list) {
-      if(!n.room || n.asleep || !n.root.visible || Math.abs(n.y-p.y)>.6) continue;
+      if(!CHARACTERS[n.id] || n.asleep || !n.root.visible || Math.abs(n.y-p.y)>.6) continue;
       const dx=n.root.position.x-p.x, dz=n.root.position.z-p.z;
       const d=Math.hypot(dx,dz);
       if(d>=distance || -dx*Math.sin(player.yaw)-dz*Math.cos(player.yaw)<d*.78) continue;
@@ -68,29 +75,80 @@ export function createGuestbook(npcs,player,physics,onExit,invites) {
     if(person) {
       person.talking=true;
       options=invites.choices(person).map(venue=>({guest:person,venue}));
-      view.innerHTML=`<article style="--accent:${person.colors[0]}">
-        <header><h2>${person.name}</h2><small>Oda ${person.room}</small></header>
+      asks=omens.asks(person.id);
+      view.innerHTML=`<article style="--accent:${person.colors?.[0]??'#b79863'}">
+        <header><h2>${fullName(person)}</h2><small></small></header>
         <p></p><nav><button data-topic="0">1 · Selam</button>
         <button data-topic="1">2 · İlgi alanların?</button>
         <button data-topic="2">3 · Hangi oyunu seversin?</button>
-        ${options.map(({venue},i)=>`<button data-invite="${i}">${4+i} · Davet et · ${names[venue.type]} · ${price}</button>`).join('')}
-        <button data-close>Q · Görüşürüz</button></nav></article>`;
+        <button data-topic="3">4 · Nasılsın?</button>
+        <button data-topic="4">5 · Dertleş</button>
+        ${options.map(({venue},i)=>`<button data-invite="${i}">${6+i} · Davet et · ${names[venue.type]} · ${price}</button>`).join('')}
+        ${asks.map(({label},i)=>`<button data-omen="${i}">${6+options.length+i} · ${label}</button>`).join('')}
+        <button data-close>Q · Görüşürüz</button></nav><nav class="answers"></nav></article>`;
+      layer=-1;
+      memory.chat(person.id,Math.floor(clock.minutes/1440));
       topic(0);
+      const slip=omens.slip(person.id);
+      if(slip) view.querySelector('p').textContent=slip;
     } else {
       view.innerHTML=`<article><header><h2>Misafir rehberi</h2><button data-close>N · Kapat</button></header>
-        <p>Bir misafire yaklaş ve ona bakarak Q tuşuna bas.</p>
+        <p>Bir misafire yaklaş ve ona bakarak Q tuşuna bas. Konuştukça ve birlikte oynadıkça yakınlaşır, sana daha çok şey anlatırlar.</p>
         <div class="roster">${GUESTS.map(g=>`<details style="--accent:${g.colors[0]}">
           <summary><small>${g.room}</small><strong>${g.name}</strong><span>${doing(g)}</span><em>${g.favorite}</em></summary>
-          <p>${g.style} · ${g.interests}<br>${g.voice}</p>
+          <p>${g.style} · ${g.interests}<br>${g.voice}<br>${hearts(g.id)} · ${record(g.id)}${known(g.id)?'<br><b>'+CHARACTERS[g.id].secret+'</b>':''}</p>
         </details>`).join('')}</div></article>`;
     }
     if(document.pointerLockElement) document.exitPointerLock();
   }
   function topic(i) {
     if(!current) return;
-    view.querySelector('p').textContent=current.lines[i];
+    const c=CHARACTERS[current.id], id=current.id, answers=view.querySelector('.answers');
+    answers.replaceChildren();
+    let text=(current.lines??c.lines)[i];
+    if(i===3) text=feelings.feel(current);
+    if(i===4) {
+      const open=memory.unlocked(id);
+      if(layer+1>=c.story.length && layer>=0) layer=-1; // hepsi anlatıldı, baştan
+      if(layer+1<open) {
+        text=c.story[++layer];
+        memory.hear(id,layer+1);
+        if(layer===1 && memory.of(id).answer<0) c.choice.forEach(([label],j)=>{
+          const b=document.createElement('button');
+          b.dataset.answer=j;
+          b.textContent=(j?'9':'8')+' · '+label;
+          answers.append(b);
+        });
+        else if(layer+1<open) text+=' (5 · Devam et)';
+      } else {
+        text='Biraz susar. Anlatacak gibi oluyor ama vazgeçiyor. (Bir maç yapın ya da başka bir gün yine uğra.)';
+        layer=-1;
+      }
+    }
+    view.querySelector('p').textContent=text;
+    status();
     for(const button of view.querySelectorAll('[data-topic]'))
       button.setAttribute('aria-pressed',Number(button.dataset.topic)===i);
+  }
+  let layer=-1;
+  function status() {
+    const small=view.querySelector('header small');
+    small.textContent=(current.room?'Oda '+current.room+' · ':'')+hearts(current.id)+' · '+record(current.id);
+    small.title='Yakınlık';
+  }
+  function reply(j) {
+    if(!view.querySelector('[data-answer="'+j+'"]')) return;
+    memory.answer(current.id,j);
+    view.querySelector('.answers').replaceChildren();
+    view.querySelector('p').textContent=CHARACTERS[current.id].choice[j][1];
+    status();
+  }
+  function ask(i) {
+    if(!current || !asks[i]) return;
+    layer=-1;
+    view.querySelector('.answers').replaceChildren();
+    view.querySelector('p').textContent=omens.answer(current.id,asks[i].kind);
+    for(const button of view.querySelectorAll('[data-topic]')) button.setAttribute('aria-pressed','false');
   }
   function close(invited=false) {
     if(current && !invited) current.talking=false;
@@ -103,12 +161,16 @@ export function createGuestbook(npcs,player,physics,onExit,invites) {
   view.onclick=e=>{
     if(e.target.hasAttribute('data-close') || e.target===view) close();
     else if(e.target.hasAttribute('data-invite')) invite(+e.target.dataset.invite);
+    else if(e.target.hasAttribute('data-omen')) ask(+e.target.dataset.omen);
+    else if(e.target.hasAttribute('data-answer')) reply(+e.target.dataset.answer);
     else if(e.target.hasAttribute('data-topic')) topic(+e.target.dataset.topic);
   };
   function key(code) {
     if(code==='Escape'||code==='KeyV'||code===(current?'KeyQ':'KeyN')) close();
-    else if(current && /^Digit[123]$/.test(code)) topic(Number(code.at(-1))-1);
-    else if(/^Digit[1-9]$/.test(code)) invite(Number(code.at(-1))-(current?4:1));
+    else if(current && /^Digit[1-5]$/.test(code)) topic(Number(code.at(-1))-1);
+    else if(current && /^Digit[89]$/.test(code) && view.querySelector('[data-answer]')) reply(Number(code.at(-1))-8);
+    else if(current && /^Digit[6-9]$/.test(code) && asks[Number(code.at(-1))-6-options.length]) ask(Number(code.at(-1))-6-options.length);
+    else if(/^Digit[1-9]$/.test(code)) invite(Number(code.at(-1))-(current?6:1));
   }
   return {get active(){return !view.hidden;},nearby,open,key,showInvites};
 }

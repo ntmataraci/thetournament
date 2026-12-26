@@ -1,4 +1,14 @@
 import { createLeisure } from './world/leisure.js';
+import { createOrgan, ORGAN_POS } from './games/organ.js';
+import { createFeelings, fullName } from './world/feelings.js';
+import { createStory } from './world/story.js';
+import { sinkSkeletons } from './world/bones.js';
+import { createPolice } from './world/police.js';
+import { createOmens } from './world/omens.js';
+import { createEggs } from './world/eggs.js';
+import { createParty } from './net/party.js';
+import { createSleep } from './world/sleep.js';
+import { buildPier, createParasail } from './world/parasail.js';
 import { createInvites } from './games/invites.js';
 import { createSports } from './games/sports.js';
 import { createGuestbook } from './world/guestbook.js';
@@ -8,7 +18,7 @@ import * as THREE from 'three';
 import { Builder } from './core/builder.js';
 import { M } from './core/materials.js';
 import { createSky, sampleSky } from './core/sky.js';
-import { createClock, hhmm } from './core/clock.js';
+import { createClock, hhmm, PLAY_RATE } from './core/clock.js';
 import { defineMeals, placeMeals, createMeals } from './world/meals.js';
 import { createPost } from './core/post.js';
 import { Physics, Player } from './core/player.js';
@@ -19,11 +29,14 @@ import { defineCasino } from './world/casino.js';
 import { createHotel } from './world/hotel.js';
 import { createSalon } from './games/salon.js';
 import { createNpcs } from './world/npcs.js';
+import { createShow, showAt, TITLES } from './world/show.js';
 import { createWallet } from './core/wallet.js';
+import { createCheckpoint } from './core/checkpoint.js';
 import { createSaves } from './core/saves.js';
 import { createCashier } from './games/cashier.js';
 import { createLeague } from './games/league.js';
 import { GUESTS } from './world/guests.js';
+import { createSeaLife } from './world/seaLife.js';
 import { createWater } from './world/water.js';
 import { definePlants, createGarden, updateGarden } from './world/garden.js';
 import { defineLawn, createLawn } from './world/lawn.js';
@@ -48,7 +61,7 @@ defineFurniture(b); definePlants(b); defineRoom(b); defineCasino(b);
 const { doors, areas, tables } = createHotel(b);
 buildBilliards(b);
 createGarden(b, scene);
-defineLawn(b); areas.unshift(...createLawn(b));
+defineLawn(b); areas.unshift(...createLawn(b), buildPier(b));
 defineMeals(b); placeMeals(b);
 const physics = new Physics(); b.colliders.forEach(c => physics.add(c));
 b.build(scene);
@@ -106,13 +119,14 @@ scene.traverse(o => {
   if (room) o.castShadow = false;
   if (room || SMALL[prefab] || (prefab && /^(casino|dining|wc|lobby)/.test(z))) { o.geometry.computeBoundingSphere(); if (!o.boundingSphere) o.computeBoundingSphere?.(); culled.push({ o, c: (o.boundingSphere ?? o.geometry.boundingSphere).center, d: SMALL[prefab] && !room ? SMALL[prefab] : room ? 30 : z.startsWith('wc') ? 16 : 48 }); }
 });
+const updateSeaLife = createSeaLife(scene), updateSunken = sinkSkeletons(scene);
 const water = createWater(scene, { quality: 'high' });
 const sky = createSky(scene, renderer);
 const player = new Player(camera, physics);
 const audio = createAudio();
-const wallet = createWallet(), saves = createSaves();
-addEventListener('pagehide', () => saves.save());
-document.addEventListener('visibilitychange', () => { if (document.hidden) saves.save(); });
+const wallet = createWallet(), saves = createSaves(); let resetting = false; // yeni oyun: kapanışta eski saat yazılmaz
+addEventListener('pagehide', () => { if (!resetting) { saves.save(); clock.save(); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden && !resetting) saves.save(); });
 const sports = createSports(scene,camera,audio,wallet,saves);
 function leaveSport() {
   invites.finish();
@@ -121,6 +135,7 @@ function leaveSport() {
   player.apply(0);
 }
 const npcs = createNpcs(scene, physics, addIndoor, doors);
+const show = createShow(scene, physics, audio);
 const billiards = createBilliards(scene, camera, addIndoor, wallet, saves);
 function leaveTable() {
   invites.finish();
@@ -151,7 +166,7 @@ function updateLamps() {
   const out = near[pool.length]?.d ?? 1e9;
   for (const q of pool) if (!best.includes(q.src)) q.src = null;
   for (const s of best) if (!pool.some(q => q.src === s)) { const q = pool.find(q => !q.src); q.src = s; q.l.position.copy(s.pos); q.l.color.copy(s.color); q.l.distance = s.distance; }
-  for (const { l, src } of pool) { const w = Math.min(1, Math.max(0, (out - src.d) / (out * .45))); l.intensity = src.intensity * env.lamps * w * w * (3 - 2 * w); }
+  for (const { l, src } of pool) { const w = Math.min(1, Math.max(0, (out - src.d) / (out * .45))); l.intensity = src.intensity * env.lamps * eggs.light * w * w * (3 - 2 * w); }
 }
 
 // Oyun saatine göre ışık. Gökyüzü her karede, yansıma ve gölge birkaç saniyede bir yenilenir.
@@ -166,7 +181,7 @@ function applyTime(force) {
   sky.set(env); water.setEnvironment({ ...env, sunIntensity: env.sunIntensity / Math.PI });
   if (force || Math.abs(clock.minutes - bakedAt) > Math.max(5, clock.speed)) { bakedAt = clock.minutes; sky.bakeEnv(); }
   if (force || shadowDir.dot(env.sunDir) < (clock.speed > 1 ? .9998 : .99996)) { shadowDir.copy(env.sunDir); moveSun(true); }
-  const meal = clock.meal, text = clock.text + (meal ? `|${meal.name}, ${hhmm(meal.to)}’a kadar` : '|') + '|' + (clock.speed > 1 ? `Hızlı zaman ${clock.speed}×` : '');
+  const meal = clock.meal, dance = showAt(clock.minutes), text = clock.text + '|' + [meal && `${meal.name}, ${hhmm(meal.to)}’a kadar`, dance && `Bahçede ${TITLES[dance.kind].toLocaleLowerCase('tr')}`].filter(Boolean).join(' · ') + '|' + (clock.speed > 1 ? `Hızlı zaman ${clock.speed}×` : '');
   if (text !== shown) { shown = text; const [a, c, f] = text.split('|'); $('clock').innerHTML = `<b>${a}</b><span>${[c, f].filter(Boolean).join(' · ')}</span>`; }
 }
 const sunAt = new THREE.Vector3(1e9, 0, 0);
@@ -193,37 +208,66 @@ let started = false, hadLock = false, menuAt = 0;
 const locked = () => document.pointerLockElement === canvas;
 const setPlaying = v => {
   if (!v && billiards.active) leaveTable();
+  if (!v && salon.dueling) salon.leave(true);
   if (!v && sports.active) leaveSport();
+  if (!v && organ.active) organ.leave();
+  if (!v) sleep.cancel();
   playing = v; menu.classList.toggle('hide', v); menu.inert = v; document.body.classList.toggle('playing', v);
-  if (v) { started = true; document.activeElement?.blur(); } else { player.keys.clear(); menuAt = performance.now(); if (started) $('play').textContent = 'Devam et'; }
+  if (v) { $('saveGame').disabled = false; started = true; document.activeElement?.blur(); } else { player.keys.clear(); menuAt = performance.now(); if (started) $('play').textContent = 'Devam et'; }
 };
 
-const leisure = createLeisure(scene,player,b.seats,npcs);
-const salon = createSalon(tables, () => { invites.finish(); player.keys.clear(); lock(); }, audio, wallet, saves);
-const cashier = createCashier(wallet, audio, () => { player.keys.clear(); lock(); }, () => { clock.reset(); league.reset(); saves.reset(); });
+const leisure = createLeisure(scene,player,b.seats,npcs,audio);
+const sleep = createSleep(player, clock);
+const parasail = createParasail(scene, player, clock, audio);
+const organ = createOrgan(audio, () => { player.keys.clear(); lock(); });
+const salon = createSalon(tables, () => { invites.finish(); player.keys.clear(); lock(); }, audio, wallet, saves, (rival, gain) => feelings.react(rival.id, gain, true));
+const feelings = createFeelings({ npcs, player, audio, saves, clock, renderer, scene });
+wallet.onResult((id, gain) => feelings.react(id, gain)); // bahisli maç bitti: rakip kendi huyunca tepki verir
+const cashier = createCashier(wallet, audio, () => { player.keys.clear(); lock(); });
+let party = null; // sıralama açılışta çizilir, oda modülü ondan sonra kurulur
 const league = createLeague({ scene, patch: addIndoor, wallet, clock, guests: GUESTS,
-  onFinish() { // pazartesi 07:00: açık ne varsa kapanır, sonuç ekranı gelir
-    clock.normal(); if (salon.active) salon.leave(); if (cashier.active) cashier.leave(); if (guestbook.active) guestbook.key('Escape');
+  onFinish() { // pazar 21:00: açık ne varsa kapanır, sonuç ekranı gelir
+    clock.normal(); if (salon.active) salon.leave(true); if (cashier.active) cashier.leave(); if (guestbook.active) guestbook.key('Escape'); if (organ.active) organ.leave(); parasail.leave();
     setPlaying(false); if (locked()) document.exitPointerLock();
     for (const g of [salon, sports, billiards]) g.refund(); // süren maçların parası geri döner
   },
   onContinue() { setPlaying(true); lock(); },
-  onNew() { wallet.reset(); clock.reset(); league.reset(); saves.reset(); location.reload(); } });
-const invites = createInvites(npcs,player,tables,billiards,sports,salon,clock,league.canPay);
-const guestbook = createGuestbook(npcs, player, physics, () => lock(), invites);
-const lock = async () => { if (salon.active || cashier.active || guestbook.active) return; try { await canvas.requestPointerLock(); } catch { /* fare kilidi yoksa sürükleyerek bakılır */ } };
+  onNew: newGame, onEnding: (rows, done) => story.ending(rows, done),
+  onRound: results => { if (playing && clock.speed === 1 && !salon.active && !story.active) feelings.crowd(results); },
+  friends: () => party?.rows() ?? [], onFinal: rows => party.final(rows) });
+const invites = createInvites(npcs,player,tables,billiards,sports,salon,clock,league.canPay,{ temper: id => feelings.memory.temper(id, clock.hour), taken: id => party.taken(id) });
+const omens = createOmens({ scene, patch: addIndoor, player, camera, clock, audio, saves, trust: id => feelings.memory.of(id).trust, announce: text => announce(text), clerk: () => npcs.list.find(n => n.id === 'lobi'), police: () => police });
+const police = createPolice({ scene, patch: addIndoor, npcs, player, clock, saves, speech: feelings.speech, announce: text => announce(text) });
+const guestbook = createGuestbook(npcs, player, physics, () => lock(), invites, feelings, clock, omens);
+let news = 0; const announce = text => { const n = $('news'); n.textContent = text; n.hidden = !text; news = 5; };
+party = createParty({ scene, patch: addIndoor, player, clock, wallet, league, doors, salon, guests: GUESTS, onAnnounce: announce,
+  status() {
+    const p = player.pos, mode = player.fly ? 4 : parasail.active ? 3 : player.swim ? 2 : player.seat ? 1 : 0, r = n => Math.round(n * 100) / 100;
+    return { s: [r(p.x), r(mode === 2 ? player.waterY - player.dive : p.y), r(p.z), r(Math.atan2(Math.sin(player.yaw), Math.cos(player.yaw))), mode], busy: salon.active || sports.active || billiards.active, npc: invites.guest?.id ?? null };
+  },
+  onDuel() { // maç başlıyor: açık ne varsa kapanır
+    if (guestbook.active) guestbook.key('Escape'); if (cashier.active) cashier.leave(); if (organ.active) organ.leave(); parasail.leave(); sleep.cancel(); if (!playing) setPlaying(true); if (locked()) document.exitPointerLock();
+  } });
+const story = createStory({ renderer, npcs, player, clock, audio, saves, feelings: { news: announce }, league: () => league, friends: () => party.people, look: () => party.look,
+  close() { // açık ne varsa kapanır; süren maçlar masada bekler
+    clock.normal(); if (salon.active) salon.leave(true); if (cashier.active) cashier.leave(); if (guestbook.active) guestbook.key('Escape'); if (organ.active) organ.leave(); parasail.leave(); sleep.cancel();
+    if (billiards.active) leaveTable(); if (sports.active) leaveSport(); if (player.seat) player.stand(); player.keys.clear();
+  },
+  resume() { player.keys.clear(); moveSun(true); } });
+const eggs = createEggs({ scene, patch: addIndoor, player, clock, audio, npcs, friends: () => [...party.friends.values()].filter(f => f.at).map(f => f.at), organ: { get active() { return organ.active; }, near: organ.near, at: ORGAN_POS } });
+const lock = async () => { if (salon.active || cashier.active || guestbook.active || organ.active) return; try { await canvas.requestPointerLock(); } catch { /* fare kilidi yoksa sürükleyerek bakılır */ } };
 // Tarayıcı Esc'ten sonra ~1,3 sn fareyi kilitlemez: oyun yine başlar, kilit az sonra tekrar denenir
 const start = () => { audio.unlock(); setPlaying(true); lock(); setTimeout(() => { if (playing && !locked()) lock(); }, 1500); };
 document.addEventListener('pointerlockchange', () => {
-  if (locked()) { hadLock = true; if (!playing || salon.active || cashier.active || guestbook.active) document.exitPointerLock(); }
-  else if (hadLock) { hadLock = false; if (!salon.active && !cashier.active && !guestbook.active) setPlaying(false); }
+  if (locked()) { hadLock = true; if (!playing || salon.active || cashier.active || guestbook.active || organ.active) document.exitPointerLock(); }
+  else if (hadLock) { hadLock = false; if (!salon.active && !cashier.active && !guestbook.active && !organ.active) setPlaying(false); }
 });
 canvas.onclick = () => { audio.unlock(); if (playing && !locked()) lock(); };
-PLACES.forEach(p => { const x = document.createElement('button'); x.textContent = p.name; x.onclick = () => { player.teleport(p); moveSun(true); start(); }; $('places').append(x); });
+PLACES.forEach(p => { const x = document.createElement('button'); x.textContent = p.name; x.onclick = () => { parasail.leave(); player.teleport(p); moveSun(true); start(); }; $('places').append(x); });
 // menüden ileri sarma: bir sonraki sabah / öğle / akşam / gece
 [['Sabah', 7], ['Öğle', 13], ['Akşam', 19], ['Gece', 21]].forEach(([n, h]) => { const x = document.createElement('button'); x.textContent = `${n} ${hhmm(h)}`; x.onclick = () => { clock.skipTo(h); applyTime(true); }; $('times').append(x); });
 addEventListener('mousemove', e => {
-  if (!playing || salon.active || cashier.active || guestbook.active) return;
+  if (!playing || salon.active || cashier.active || guestbook.active || organ.active) return;
   if (sports.active || billiards.active) {
     if (locked()) (sports.active ? sports : billiards).aim(e.movementX,e.movementY);
     return;
@@ -246,8 +290,14 @@ let near = null;
 const atTable = () => !player.fly && billiards.near(player.pos);
 addEventListener('keydown', e => {
   if (league.over) return; // sonuç ekranı
+  if (story.active && (story.mode === 'end' || (playing && e.code !== 'Escape'))) { story.key(e); return; }
+  if (playing && party.key(e)) { if (party.asking && locked()) player.keys.clear(); return; }
   if (guestbook.active) {
     if (!e.repeat) guestbook.key(e.code);
+    return;
+  }
+  if (organ.active) {
+    organ.keyDown(e);
     return;
   }
   if (salon.active || cashier.active) {
@@ -256,8 +306,12 @@ addEventListener('keydown', e => {
     return;
   }
   if (e.code === 'Escape' && !e.repeat) { if (playing) { if (!locked()) setPlaying(false); } else if (started && performance.now() - menuAt > 400) start(); return; }
+  if (playing && sleep.active) { e.preventDefault(); if (!e.repeat) sleep.key(e.code); return; }
   if (!playing) return; if (['Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
   player.keys.add(e.code); if (e.repeat) return;
+  if (parasail.active) { if (e.code === 'KeyE') parasail.leave(); if (e.code === 'KeyM') $('muted').hidden = !audio.toggleMute(); return; }
+  if (e.code === 'KeyE' && !billiards.active && !sports.active && omens.key()) return;
+  if (e.code === 'KeyE' && !billiards.active && !sports.active && parasail.near()) { parasail.start(); return; }
   if (sports.active) {
     if (e.code === 'KeyE') leaveSport();
     if (e.code === 'Space') sports.press(e.shiftKey?'lob':'forehand');
@@ -266,7 +320,14 @@ addEventListener('keydown', e => {
     if (e.code === 'KeyM') $('muted').hidden = !audio.toggleMute();
     return;
   }
+  if (e.code === 'KeyE' && !billiards.active && !player.fly && organ.near(player.pos)) {
+    player.keys.clear(); player.vel.set(0, 0, 0);
+    organ.enter();
+    if (locked()) document.exitPointerLock();
+    return;
+  }
   if (!billiards.active && (player.seat || e.code!=='KeyE') && leisure.key(e.code)) return;
+  if (e.code === 'KeyE' && !billiards.active && sleep.near()) { if (party.client) announce('Odadayken gece uykusuna yalnız oda sahibi geçebilir.'); else sleep.open(); return; }
   if (e.code === 'KeyE' && !player.fly && !billiards.active) {
     const sport = sports.nearby(player.pos);
     if (sport) {
@@ -316,18 +377,19 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyE' && leisure.key(e.code)) return;
   if (e.code === 'KeyF') { player.fly = !player.fly; player.vel.y = 0; }
   if (e.code === 'KeyL') league.toggle();
-  if (e.code === 'KeyT') clock.faster();
+  if (e.code === 'KeyT') { if (party.client) announce('Zamanı oda sahibi yönetir.'); else clock.faster(); }
   if (e.code === 'KeyG') { high = !high; localStorage.setItem('kalite', high ? 'yuksek' : 'dusuk'); pending = true; }
   if (e.code === 'KeyM') { const m = audio.toggleMute(); $('muted').hidden = !m; }
   if (e.code === 'KeyP') $('fps').style.display = $('fps').style.display === 'block' ? 'none' : 'block';
-  if (e.code === 'KeyE' && near) near.open = !near.open;
+  if (e.code === 'KeyE' && near) { near.open = !near.open; party.door(doors.indexOf(near), near.open); }
 });
 addEventListener('keyup', e => {
+  if (organ.active) { organ.keyUp(e); return; }
   player.keys.delete(e.code);
   if (sports.active && e.code === 'Space') sports.release();
   if (billiards.active && e.code === 'Space') billiards.release();
 });
-addEventListener('blur', () => { player.keys.clear(); billiards.cancel(); sports.cancel(); });
+addEventListener('blur', () => { player.keys.clear(); billiards.cancel(); sports.cancel(); organ.cancel(); });
 
 function updateDoors(dt) {
   const p = player.pos; near = null; let bd = 1.9;
@@ -336,16 +398,23 @@ function updateDoors(dt) {
     const t = d.open ? 1 : 0;
     if (d.t !== t) { d.t = Math.abs(d.t - t) < .01 ? t : d.t + (t - d.t) * Math.min(1, dt * 7); d.group.rotation.y = d.t * Math.PI / 2 * -d.sign * d.swing; d.col.off = d.open; if (Math.hypot(d.cx - p.x, d.z - p.z) < 25) renderer.shadowMap.needsUpdate = true; }
   }
-  const h = $('hint'); if (billiards.active || sports.active) { h.style.display = 'none'; return; }
+  const h = $('hint'); if (story.active) { h.style.display = 'none'; return; }
+  if (billiards.active || sports.active || organ.active) { h.style.display = 'none'; return; }
+  if (sleep.active || parasail.active) { h.style.display = 'none'; return; }
+  const friend = playing && !guestbook.active && !cashier.active && party.near(); if (friend) { h.style.display = 'block'; h.textContent = party.hint(friend); return; }
+  if (playing && parasail.near()) { h.style.display = 'block'; h.textContent = parasail.hint; return; }
+  if (playing && !player.fly && organ.near(player.pos)) { h.style.display = 'block'; h.textContent = player.seat ? 'E · Org çal · X kalk' : 'E · Org çal'; return; }
+  if (playing && sleep.near()) { h.style.display = 'block'; h.textContent = 'E · Uyu'; return; }
   const free=playing && !guestbook.active && !cashier.active;
   const target=free && leisure.seat();
   const rest=free ? leisure.hint(target) : '';
   if(rest && (player.seat || player.swim)) { h.style.display='block'; h.textContent=rest; return; }
   const sit=target?' · X otur':'';
+  const clue = free && !player.seat && omens.hint(); if (clue) { h.style.display = 'block'; h.textContent = clue + sit; return; }
   const sport = playing && !player.fly && sports.nearby(p);
   if (sport) { h.style.display = 'block'; h.textContent = 'E · '+sport+' · '+sports.hint(sport)+' · V davet et'+sit; return; }
-  const guest = playing && !guestbook.active && guestbook.nearby();
-  if (guest) {
+  const guest = playing && !guestbook.active && guestbook.nearby(), staff = guest && !guest.room ? ' · Q ' + fullName(guest).split(' ·')[0] + ' ile konuş' : '';
+  if (guest?.room) {
     const venue=invites.near();
     const game=atTable()?'E · Bilardo · '+billiards.hint():venue?salon.hint(venue):'';
     h.style.display='block';
@@ -353,27 +422,39 @@ function updateDoors(dt) {
     return;
   }
   if (playing && atTable()) { h.style.display = 'block'; h.textContent = 'E · Üç top bilardo · '+billiards.hint()+' · V davet et'; return; }
-  if (playing && !player.fly && cashier.near(p)) { h.style.display = cashier.active ? 'none' : 'block'; h.textContent = cashier.hint; return; }
+  if (playing && !player.fly && cashier.near(p)) { h.style.display = cashier.active ? 'none' : 'block'; h.textContent = cashier.hint + staff; return; }
   const table = playing && !player.fly && salon.nearby(p);
   if (table) { h.style.display = 'block'; h.textContent = salon.hint(table)+' · V davet et'+sit; return; }
-  if(rest) { h.style.display='block'; h.textContent=rest; return; }
+  if(rest) { h.style.display='block'; h.textContent=rest+staff; return; }
+  if(staff) { h.style.display='block'; h.textContent=staff.slice(3); return; }
   h.style.display = playing && near && !player.fly ? 'block' : 'none'; if (near) h.textContent = `E · ${near.label} ${near.open ? 'kapat' : 'aç'}`;
 }
 let last = performance.now(), el = 0, fr = 0, ft = 0, where = '';
 function frame(dt) {
-  if (playing) { clock.advance(dt); league.update(); }
+  // Odadayken dünya menüde de durmaz; içerideki herhangi biri oyundaysa saat yavaşlar
+  const live = playing || party.active, rate = story.active || salon.active || sports.active || billiards.active || party.anyBusy ? PLAY_RATE : 1;
+  if (story.update(dt, playing)) return; // bodrum sahnesi kareyi kendisi çizer
+  if (live && story.mode !== 'end') { clock.advance(dt, rate); league.update(); }
+  party.update(dt, clock.speed * rate);
+  if (news > 0 && (news -= dt) <= 0) $('news').hidden = true;
+  feelings.update(dt, salon.active && !salon.dueling ? salon.opponent?.id : null);
+  sleep.update(dt);
   if (salon.active) { leisure.update(0,false); npcs.update(dt, player.pos, clock, null); return; } // masadayken de otel yaşar
   if (pending) { pending = false; resize(); } // tuval temizlenir, hemen ardından aynı karede çizilir
-  el += dt; if (playing && !sports.active && !billiards.active && !cashier.active && !guestbook.active) player.update(dt);
+  el += dt; if (playing && !sports.active && !billiards.active && !cashier.active && !guestbook.active && !sleep.active && !organ.active && !parasail.active && !story.active) player.update(dt);
   if (playing && sports.active) sports.update(dt, player.keys);
   else if (playing) billiards.update(dt, player.keys);
-  npcs.update(playing ? dt : 0, player.pos, clock, sports.active ? player.pos : null); updateDoors(dt); applyTime(); updateLamps(); moveSun(); meals.update(clock.meal, camera.position); for (const c of culled) c.o.visible = c.c.distanceToSquared(camera.position) < c.d * c.d;
-  leisure.update(dt,playing && !cashier.active && !guestbook.active && !sports.active && !billiards.active);
-  water.update(dt, el, player); updateGarden(el); sky.update(el);
-  $('look').style.display = playing && !billiards.active && !cashier.active && !locked() ? 'block' : 'none';
+  parasail.update(playing ? dt : 0, el);
+  npcs.update(live ? dt : 0, player.pos, clock, sports.active ? player.pos : null); show.update(playing ? dt : 0, clock.minutes, player); updateDoors(dt); applyTime(); updateLamps(); moveSun(); meals.update(clock.meal, camera.position); for (const c of culled) c.o.visible = c.c.distanceToSquared(camera.position) < c.d * c.d;
+  leisure.update(dt,playing && !cashier.active && !guestbook.active && !sports.active && !billiards.active && !organ.active);
+  eggs.update(playing && !story.active && !sports.active && !billiards.active ? dt : 0);
+  police.update(playing && !story.active && !sports.active && !billiards.active && !guestbook.active ? dt : 0);
+  omens.update(playing && !story.active && !sports.active && !billiards.active && !guestbook.active ? dt : 0);
+  water.update(dt, el, player); updateSeaLife(el, camera); updateSunken(camera); updateGarden(el); sky.update(el);
+  $('look').style.display = playing && !billiards.active && !cashier.active && !organ.active && !locked() ? 'block' : 'none';
   const p = player.pos, a = areas.find(a => p.x >= a.x0 && p.x <= a.x1 && p.z >= a.z0 && p.z <= a.z1 && p.y >= a.y0 - .2 && p.y < a.y1 - .2)?.name ?? '';
   if (a !== where) $('where').textContent = where = a;
-  audio.update(dt, player, where, playing, billiards.active || guestbook.active || sports.active);
+  audio.update(dt, player, where, playing, billiards.active || guestbook.active || sports.active || organ.active || parasail.active);
   const fog=scene.fog;
   if(player.swim && camera.position.y<player.waterY) scene.fog=underwaterFog;
   high ? post.render() : renderer.render(scene, camera);
@@ -391,5 +472,81 @@ player.teleport({ x: -13, y: 5.5, z: 40, yaw: -.55, pitch: -.1, fly: true }); ap
 $('muted').hidden = !audio.muted;
 $('play').disabled = false; $('play').textContent = 'Gezmeye başla';
 $('play').onclick = () => { if (!started) { player.teleport(PLACES[0]); moveSun(true); } start(); };
+const slots = [1, 2, 3].map(number => {
+  const button = document.createElement('button');
+  const summary = document.createElement('small');
+  button.append('Yuva ' + number, summary);
+  $('slots').append(button);
+  button.onclick = () => {
+    selected = number;
+    sessionStorage.setItem('maviKoy.yuva', number);
+    showSlot();
+  };
+  return { number, button, summary, checkpoint: createCheckpoint(localStorage, number) };
+});
+let selected = Number(sessionStorage.getItem('maviKoy.yuva'));
+if (!slots[selected - 1]) selected = 1;
+const status = $('saveStatus');
+const pendingKey = 'maviKoy.baslat';
+function showSlot(prefix = '') {
+  for (const { number, button, summary, checkpoint } of slots) {
+    const active = number === selected;
+    button.setAttribute('aria-pressed', String(active));
+    let data;
+    try {
+      data = checkpoint.read();
+      summary.textContent = data ? data.label : 'Boş';
+    } catch {
+      summary.textContent = 'Okunamadı';
+    }
+    if (!active) continue;
+    $('loadGame').disabled = !data;
+    const date = data && new Date(data.date).toLocaleString('tr-TR', {dateStyle:'short', timeStyle:'short'});
+    status.textContent = prefix + 'Yuva ' + number + ' · ' + (date || summary.textContent);
+  }
+}
+addEventListener('storage', () => showSlot());
+function newGame() {
+  if (!confirm('Yeni oyun başlasın mı? Mevcut ilerleme sıfırlanır. Üç yuvadaki kayıtlar korunur.')) return;
+  sessionStorage.setItem(pendingKey, 'new');
+  resetting = true;
+  wallet.reset(); clock.reset(); league.reset(); saves.reset();
+  location.reload();
+}
+$('newgame').disabled = false;
+$('newgame').onclick = newGame;
+$('saveGame').onclick = () => {
+  if (party.client) { status.textContent = 'Arkadaşının odasındayken kayıt yapılmaz. Odadan ayrılınca kaydedebilirsin.'; return; }
+  try {
+    const { checkpoint } = slots[selected - 1];
+    if (checkpoint.occupied() && !confirm(selected + '. yuvadaki kaydın üzerine yazılsın mı?')) return;
+    parasail.leave(); checkpoint.save(player, doors, clock, wallet, saves);
+    showSlot('Kaydedildi · ');
+  } catch { status.textContent = 'Oyun kaydedilemedi. Tarayıcı depolama alanını kontrol et.'; }
+};
+$('loadGame').onclick = () => {
+  if (!confirm(selected + '. yuvadaki kayıt yüklensin mi? Kaydedilmemiş ilerleme kaybolur.')) return;
+  try {
+    const { checkpoint } = slots[selected - 1];
+    const data = checkpoint.read();
+    sessionStorage.setItem(pendingKey, JSON.stringify({ pose: data.pose, open: data.open }));
+    checkpoint.restore(data);
+    resetting = true;
+    location.reload();
+  } catch {
+    sessionStorage.removeItem(pendingKey);
+    status.textContent = 'Kayıt yüklenemedi.';
+  }
+};
+showSlot();
+const resume = sessionStorage.getItem(pendingKey);
+if (resume) {
+  sessionStorage.removeItem(pendingKey);
+  const { pose, open } = resume === 'new' ? { pose: PLACES[0], open: [] } : JSON.parse(resume);
+  for (const i of open) if (doors[i]) doors[i].open = true;
+  player.teleport(pose);
+  moveSun(true);
+  setPlaying(true);
+}
 requestAnimationFrame(loop);
-window.__game = { league, wallet, cashier, salon, tables, audio, npcs, post, pool, sun, high: v => { high = v; resize(); }, player, clock, setTime: h => { clock.skipTo(h); applyTime(true); }, frame, renderer, scene, camera, physics, doors, areas, colliders: b.colliders, setPlaying, moveSun };
+window.__game = { omens, police, story, party, feelings, eggs, guestbook, invites, saves, parasail, show, sleep, league, wallet, cashier, salon, tables, audio, npcs, post, pool, sun, high: v => { high = v; resize(); }, player, clock, setTime: h => { clock.skipTo(h); applyTime(true); }, frame, renderer, scene, camera, physics, doors, areas, colliders: b.colliders, setPlaying, moveSun };

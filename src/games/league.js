@@ -8,13 +8,15 @@ const esc = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { return {}; } };
 
 // Gazinonun batı duvarındaki pano, L tuşuyla açılan liste ve hafta sonundaki sonuç ekranı
-export function createLeague({ scene, patch, wallet, clock, guests, onFinish, onContinue, onNew }) {
+export function createLeague({ scene, patch, wallet, clock, guests, onFinish, onContinue, onNew, onEnding = (all, done) => done(), onRound, onFinal, friends = () => [] }) {
   const save = load();
   if (!Number.isInteger(save.seed)) save.seed = 1 + Math.floor(Math.random() * 2 ** 31);
   const store = () => localStorage.setItem(KEY, JSON.stringify(save)); store();
   if (!Array.isArray(save.deals)) save.deals = [];
   const field = createField(guests, save.seed, save.deals);
-  wallet.onResult((id, gain) => { if (save.final || clock.minutes >= END) return; save.deals.push([id, clock.minutes, gain]); store(); dirty = true; });
+  let playingEnd = false, remote = null, seen = -1, before = null; // remote: arkadaşın odasındayken onun sıralaması
+  const addDeal = (id, gain) => { if (save.final || clock.minutes >= END) return; save.deals.push([id, clock.minutes, gain]); store(); dirty = true; };
+  wallet.onResult((id, gain) => { if (remote) remote.deal(id, gain); else addDeal(id, gain); });
 
   const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 512; const g = cv.getContext('2d');
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
@@ -25,7 +27,7 @@ export function createLeague({ scene, patch, wallet, clock, guests, onFinish, on
   const end = document.createElement('section'); end.id = 'final'; end.hidden = true;
   document.body.append(panel, end);
 
-  const rows = () => save.final ?? rank(field(clock.minutes), wallet);
+  const rows = () => remote ? rank(remote.rows, wallet) : save.final ?? rank(field(clock.minutes), wallet, friends());
   const shown = all => { const top = all.slice(0, TOP), me = all.find(r => r.id === 'player'); return me.place > TOP ? [...top, me] : top; };
   const table = list => `<table><thead><tr><th></th><th>İsim</th><th>Para</th><th>Çip</th><th>Toplam</th></tr></thead><tbody>${list.map(r => `<tr class="${r.id === 'player' ? 'me' : ''}${r.place > TOP ? ' out' : ''}"><td>${r.place}</td><td>${esc(r.name)}</td><td>${money(r.cash)}</td><td>${nf(r.chips)}</td><td>${money(r.total)}</td></tr>`).join('')}</tbody></table>`;
 
@@ -49,15 +51,15 @@ export function createLeague({ scene, patch, wallet, clock, guests, onFinish, on
   wallet.onChange(() => { dirty = true; });
   function refresh() {
     const m = Math.floor(clock.minutes); if (m === at && !dirty) return; at = m; dirty = false;
-    const all = rows(), list = shown(all), note = save.final ? 'Son sıralama' : 'Bitişe ' + left(clock.minutes), k = JSON.stringify([list, note]);
+    const all = rows(), list = shown(all), note = save.final && !remote ? 'Son sıralama' : 'Bitişe ' + left(clock.minutes), k = JSON.stringify([list, note]);
     if (k === key) return; key = k; draw(list, note);
-    panel.innerHTML = `<header><h2>Liderlik tablosu</h2><span>${note}</span></header>${table(list)}<footer>Pazartesi 07:00’de birinci olan kazanır. Süren maçların bahsi bitişte iade edilir. L ile kapat.</footer>`;
+    panel.innerHTML = `<header><h2>Liderlik tablosu</h2><span>${note}</span></header>${table(list)}<footer>Pazar 21:00’de birinci olan kazanır. Süren maçların bahsi bitişte iade edilir. L ile kapat.</footer>`;
   }
-  function finale() {
-    const all = save.final, me = all.find(r => r.id === 'player'), won = me.place === 1;
+  function finale(all = save.final) {
+    const me = all.find(r => r.id === 'player'), won = me.place === 1;
     end.innerHTML = `<article role="dialog" aria-modal="true" aria-label="Turnuva bitti"><h2>${won ? 'Turnuvayı kazandın!' : 'Turnuva bitti'}</h2>
       <p>${won ? `Haftayı ${money(me.total)} ile birinci bitirdin.` : `Kazanan ${esc(all[0].name)}, ${money(all[0].total)} ile. Sen ${me.place}. oldun.`}</p>${table(shown(all))}
-      <div><button data-act="new">Yeni oyun</button><button data-act="stay">Otelde gezmeye devam et</button></div></article>`;
+      <div>${remote ? '' : '<button data-act="new">Yeni oyun</button>'}<button data-act="stay">Otelde gezmeye devam et</button></div></article>`;
     end.hidden = false; end.querySelector('button').focus();
   }
   end.onclick = e => { const a = e.target.closest('button')?.dataset.act; if (a === 'new') onNew(); else if (a === 'stay') { end.hidden = true; onContinue(); } };
@@ -66,12 +68,24 @@ export function createLeague({ scene, patch, wallet, clock, guests, onFinish, on
   return {
     get over() { return !end.hidden; },
     get rows() { return rows(); },
-    canPay: id => !!save.final || (field(clock.minutes).find(g => g.id === id)?.total ?? 0) >= STAKE,
+    canPay: id => remote ? (remote.rows.find(g => g.id === id)?.total ?? 0) >= STAKE : !!save.final || (field(clock.minutes).find(g => g.id === id)?.total ?? 0) >= STAKE,
     toggle() { panel.hidden = !panel.hidden; },
+    addDeal,
+    // Odaya girince sahibinin sıralaması görünür; kendi haftan olduğu gibi bekler
+    follow(rows, deal) { remote = { rows, deal }; dirty = true; },
+    release() { remote = null; dirty = true; },
+    finish(all) { if (!remote) return; onFinish(); remote.rows = all; panel.hidden = true; const list = rows(); onEnding(list, () => finale(list)); },
     update() {
-      if (!save.final && clock.minutes >= END) { onFinish(); save.final = rank(field(END), wallet); store(); dirty = true; panel.hidden = true; finale(); }
+      const h = Math.floor(clock.minutes / 60);
+      if (!remote && !save.final) { // saat başı misafirlerin eli: kim kazandı, kim kaybetti
+        const now = field(clock.minutes); if (h === seen + 1 && before) onRound?.(now.map((g, i) => [g.id, g.total - before[i]])); if (h !== seen || dirty) before = now.map(g => g.total); seen = h;
+      } else before = null;
+      if (remote) { refresh(); return; }
+      if (!save.final && clock.minutes >= END) { onFinish(); save.final = rank(field(END), wallet, friends()); store(); dirty = true; panel.hidden = true; onFinal?.(save.final); }
+      if (save.final && !save.ended && !playingEnd) { playingEnd = true; onFinish(); onEnding(save.final, () => { playingEnd = false; save.ended = true; store(); finale(); }); }
       refresh();
     },
+    get done() { return !!save.final; },
     reset() { localStorage.removeItem(KEY); },
   };
 }

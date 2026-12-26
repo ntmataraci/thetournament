@@ -110,12 +110,13 @@ export function createAudio() {
   let pinkBuf = null;
   let brownBuf = null;
 
-  // 1) Deniz dalga düğümleri
+  // 1) Deniz dalga & sualtı düğümleri
   let seaGain = null;
   let seaLowFilter = null;
   let seaWashGain = null;
   let seaWashFilter = null;
   let seaSubGain = null;
+  let underwaterGain = null;
   let seaPhase1 = 0;
   let seaPhase2 = 1.7;
   let seaUpdateAccum = 0;
@@ -134,12 +135,19 @@ export function createAudio() {
   let musicStep = 0;
   let musicIntensity = 0;
 
-  // 4) Adım sesi durumu
+  // 4) Adım & yüzme sesi durumu
   let stepDist = 0;
   let stepSide = 1;
   let wasOnGround = true;
   let prevY = 0;
   let swimTimer = 0;
+  let treadTimer = 1.6;
+  let swimSide = 1;
+  let wasSwimming = false;
+  let wasSubmerged = false;
+
+  // 7) Sahne orgu aktif notalar
+  const organVoices = new Map();
 
   // Akdeniz Bossa-Lounge akor yürüyüşü (MIDI notaları)
   // Her bar 8 sekizlik adım (toplam 8 bar = 64 adım)
@@ -232,6 +240,18 @@ export function createAudio() {
     washSrc.connect(seaWashFilter);
     seaWashFilter.connect(seaWashGain);
     seaWashGain.connect(seaGain);
+
+    // Sualtı boğuk ortam uğultusu (yalnızca su altına dalınca açılır)
+    underwaterGain = ctx.createGain();
+    underwaterGain.gain.value = 0;
+    const uwSrc = makeLoopNoise(brownBuf);
+    const uwFlt = ctx.createBiquadFilter();
+    uwFlt.type = 'lowpass';
+    uwFlt.frequency.value = 155;
+    uwFlt.Q.value = 0.8;
+    uwSrc.connect(uwFlt);
+    uwFlt.connect(underwaterGain);
+    underwaterGain.connect(master);
   }
 
   /* ============ 2. OYUN SALONU (GAZİNO) SESİ ============ */
@@ -560,20 +580,22 @@ export function createAudio() {
     }
 
     if (surface === 'water') {
-      // Suda yürüme / kulaç şıpırtısı
+      // Sığ suda yürüme şıpırtısı
       const src = ctx.createBufferSource();
       src.buffer = pinkBuf;
       const flt = ctx.createBiquadFilter();
       flt.type = 'bandpass';
-      flt.frequency.setValueAtTime(900 * pitchJit, now);
-      flt.frequency.exponentialRampToValueAtTime(420, now + 0.16);
+      flt.frequency.setValueAtTime(860 * pitchJit, now);
+      flt.frequency.exponentialRampToValueAtTime(380, now + 0.16);
       flt.Q.value = 1.2;
       const g = ctx.createGain();
-      g.gain.setValueAtTime(0.0001, now);
-      g.gain.linearRampToValueAtTime(0.24 * vol, now + 0.018);
-      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+      g.gain.value = 0;
+      g.gain.setValueAtTime(0, now);
+      g.gain.linearRampToValueAtTime(0.14 * vol, now + 0.022);
+      g.gain.linearRampToValueAtTime(0, now + 0.22);
       src.connect(flt); flt.connect(g); g.connect(out);
       src.start(now, Math.random() * 2, 0.25);
+      src.onended = () => { src.disconnect(); flt.disconnect(); g.disconnect(); if (p) p.disconnect(); };
       return;
     }
 
@@ -695,6 +717,546 @@ export function createAudio() {
     }
   }
 
+  /* ============ 5. YÜZME & SUALTI SESLERİ ============ */
+  function playUnderwaterBubbles(count = 3, gainScale = 1) {
+    if (!ready || muted || ctx.state !== 'running') return;
+    const now = ctx.currentTime;
+    for (let i = 0; i < count; i++) {
+      const t = now + i * (0.065 + Math.random() * 0.06);
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      g.gain.value = 0;
+      const base = 240 + Math.random() * 220;
+      const dur = 0.055 + Math.random() * 0.035;
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(base, t);
+      osc.frequency.exponentialRampToValueAtTime(base * 2.1, t + dur);
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(0.018 * gainScale, t + 0.01);
+      g.gain.linearRampToValueAtTime(0, t + dur);
+      osc.connect(g); g.connect(master);
+      osc.start(t); osc.stop(t + dur + 0.015);
+      osc.onended = () => { osc.disconnect(); g.disconnect(); };
+    }
+  }
+
+  function playWaterSplash(intensity = 1) {
+    if (!ready || muted || ctx.state !== 'running') return;
+    const now = ctx.currentTime;
+    const jit = 0.9 + Math.random() * 0.2;
+
+    // 1) Derin suya giriş kütlesi (yumuşak kahverengi gürültü)
+    const body = ctx.createBufferSource();
+    body.buffer = brownBuf;
+    const bf = ctx.createBiquadFilter();
+    bf.type = 'bandpass';
+    bf.frequency.setValueAtTime(360 * jit, now);
+    bf.frequency.exponentialRampToValueAtTime(135, now + 0.34);
+    bf.Q.value = 0.9;
+    const bg = ctx.createGain();
+    bg.gain.value = 0;
+    bg.gain.setValueAtTime(0, now);
+    bg.gain.linearRampToValueAtTime(0.14 * intensity, now + 0.035);
+    bg.gain.linearRampToValueAtTime(0, now + 0.38);
+    body.connect(bf); bf.connect(bg); bg.connect(master);
+    body.start(now, Math.random() * 2, 0.42);
+    body.onended = () => { body.disconnect(); bf.disconnect(); bg.disconnect(); };
+
+    // 2) Yüzey su serpintisi (hafif pembe gürültü)
+    const spray = ctx.createBufferSource();
+    spray.buffer = pinkBuf;
+    const sf = ctx.createBiquadFilter();
+    sf.type = 'bandpass';
+    sf.frequency.setValueAtTime(1350 * jit, now);
+    sf.frequency.exponentialRampToValueAtTime(520, now + 0.28);
+    sf.Q.value = 0.8;
+    const sg = ctx.createGain();
+    sg.gain.value = 0;
+    sg.gain.setValueAtTime(0, now);
+    sg.gain.linearRampToValueAtTime(0.095 * intensity, now + 0.025);
+    sg.gain.linearRampToValueAtTime(0, now + 0.32);
+    spray.connect(sf); sf.connect(sg); sg.connect(master);
+    spray.start(now, Math.random() * 2, 0.36);
+    spray.onended = () => { spray.disconnect(); sf.disconnect(); sg.disconnect(); };
+
+    playUnderwaterBubbles(2, 0.75 * intensity);
+  }
+
+  function playSwimStroke(running, submerged) {
+    if (!ready || muted || ctx.state !== 'running') return;
+    const now = ctx.currentTime;
+    const jit = 0.88 + Math.random() * 0.24;
+    const p = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+    const out = p || master;
+    if (p) {
+      swimSide = -swimSide;
+      p.pan.value = swimSide * 0.16;
+      p.connect(master);
+    }
+
+    if (submerged) {
+      // Sualtında boğuk kulaç hareketi + tek tük kabarcık
+      const src = ctx.createBufferSource();
+      src.buffer = brownBuf;
+      const flt = ctx.createBiquadFilter();
+      flt.type = 'lowpass';
+      flt.frequency.setValueAtTime(240 * jit, now);
+      flt.frequency.exponentialRampToValueAtTime(110, now + 0.32);
+      const g = ctx.createGain();
+      g.gain.value = 0;
+      g.gain.setValueAtTime(0, now);
+      g.gain.linearRampToValueAtTime(running ? 0.11 : 0.08, now + 0.06);
+      g.gain.linearRampToValueAtTime(0, now + 0.36);
+      src.connect(flt); flt.connect(g); g.connect(out);
+      src.start(now, Math.random() * 2, 0.4);
+      src.onended = () => { src.disconnect(); flt.disconnect(); g.disconnect(); if (p) p.disconnect(); };
+      if (Math.random() < 0.65) playUnderwaterBubbles(1 + Math.floor(Math.random() * 2), 0.7);
+      return;
+    }
+
+    // Yüzeyde gerçekçi kulaç: kolun suyu çekişi (yumuşak süpürme)
+    const pull = ctx.createBufferSource();
+    pull.buffer = pinkBuf;
+    const pf = ctx.createBiquadFilter();
+    pf.type = 'bandpass';
+    pf.frequency.setValueAtTime((running ? 820 : 660) * jit, now);
+    pf.frequency.exponentialRampToValueAtTime(300 * jit, now + 0.34);
+    pf.Q.value = 0.95;
+    const pg = ctx.createGain();
+    pg.gain.value = 0;
+    pg.gain.setValueAtTime(0, now);
+    pg.gain.linearRampToValueAtTime(running ? 0.125 : 0.088, now + 0.055);
+    pg.gain.linearRampToValueAtTime(0, now + 0.38);
+    pull.connect(pf); pf.connect(pg); pg.connect(out);
+    pull.start(now, Math.random() * 2, 0.42);
+    pull.onended = () => { pull.disconnect(); pf.disconnect(); pg.disconnect(); if (p) p.disconnect(); };
+
+    // Hafif yüzey dalgacığı / ayak çırpışı
+    const kick = ctx.createBufferSource();
+    kick.buffer = pinkBuf;
+    const kf = ctx.createBiquadFilter();
+    kf.type = 'bandpass';
+    kf.frequency.setValueAtTime(1250 * jit, now + 0.07);
+    kf.frequency.exponentialRampToValueAtTime(580, now + 0.26);
+    kf.Q.value = 1.1;
+    const kg = ctx.createGain();
+    kg.gain.value = 0;
+    kg.gain.setValueAtTime(0, now + 0.07);
+    kg.gain.linearRampToValueAtTime(running ? 0.055 : 0.036, now + 0.11);
+    kg.gain.linearRampToValueAtTime(0, now + 0.28);
+    kick.connect(kf); kf.connect(kg); kg.connect(master);
+    kick.start(now + 0.07, Math.random() * 2, 0.24);
+    kick.onended = () => { kick.disconnect(); kf.disconnect(); kg.disconnect(); };
+  }
+
+  function playTreadRipple() {
+    if (!ready || muted || ctx.state !== 'running') return;
+    const now = ctx.currentTime;
+    const jit = 0.9 + Math.random() * 0.2;
+    const src = ctx.createBufferSource();
+    src.buffer = pinkBuf;
+    const flt = ctx.createBiquadFilter();
+    flt.type = 'bandpass';
+    flt.frequency.setValueAtTime(520 * jit, now);
+    flt.frequency.exponentialRampToValueAtTime(260, now + 0.34);
+    flt.Q.value = 1.0;
+    const g = ctx.createGain();
+    g.gain.value = 0;
+    g.gain.setValueAtTime(0, now);
+    g.gain.linearRampToValueAtTime(0.032, now + 0.08);
+    g.gain.linearRampToValueAtTime(0, now + 0.38);
+    src.connect(flt); flt.connect(g); g.connect(master);
+    src.start(now, Math.random() * 2, 0.42);
+    src.onended = () => { src.disconnect(); flt.disconnect(); g.disconnect(); };
+  }
+
+  /* ============ 6. İÇECEK & BAR SESLERİ ============ */
+  function playGlassClink(time, vol = 0.022, pitch = 1) {
+    for (const [freq, weight, dur] of [[2380 * pitch, 1, 0.065], [3890 * pitch, 0.55, 0.045]]) {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      g.gain.value = 0;
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, time);
+      g.gain.setValueAtTime(0, time);
+      g.gain.linearRampToValueAtTime(vol * weight, time + 0.003);
+      g.gain.exponentialRampToValueAtTime(0.0002, time + dur);
+      g.gain.linearRampToValueAtTime(0, time + dur + 0.01);
+      osc.connect(g); g.connect(master);
+      osc.start(time); osc.stop(time + dur + 0.015);
+      osc.onended = () => { osc.disconnect(); g.disconnect(); };
+    }
+  }
+
+  function drinkSound(kind, drinkName = '') {
+    if (!ready || muted || ctx.state !== 'running') return;
+    const now = ctx.currentTime;
+    const iced = /limonata|kokteyl/i.test(drinkName);
+    const fizzy = /bira|limonata|kokteyl/i.test(drinkName);
+
+    if (kind === 'pour') {
+      // Bardağa içecek dökülme sesi (doldukça tonu hafif yükselir)
+      const pour = ctx.createBufferSource();
+      pour.buffer = pinkBuf;
+      const pf = ctx.createBiquadFilter();
+      pf.type = 'bandpass';
+      pf.frequency.setValueAtTime(520, now);
+      pf.frequency.exponentialRampToValueAtTime(1120, now + 0.52);
+      pf.Q.value = 2.1;
+      const pg = ctx.createGain();
+      pg.gain.value = 0;
+      pg.gain.setValueAtTime(0, now);
+      pg.gain.linearRampToValueAtTime(0.075, now + 0.06);
+      pg.gain.linearRampToValueAtTime(0.065, now + 0.42);
+      pg.gain.linearRampToValueAtTime(0, now + 0.56);
+      pour.connect(pf); pf.connect(pg); pg.connect(master);
+      pour.start(now, Math.random() * 2, 0.6);
+      pour.onended = () => { pour.disconnect(); pf.disconnect(); pg.disconnect(); };
+
+      // Hafif köpük / kabarcık fısıltısı
+      if (fizzy) {
+        const fizz = ctx.createBufferSource();
+        fizz.buffer = pinkBuf;
+        const ff = ctx.createBiquadFilter();
+        ff.type = 'bandpass';
+        ff.frequency.value = 3400;
+        ff.Q.value = 1.4;
+        const fg = ctx.createGain();
+        fg.gain.value = 0;
+        fg.gain.setValueAtTime(0, now + 0.1);
+        fg.gain.linearRampToValueAtTime(0.018, now + 0.25);
+        fg.gain.linearRampToValueAtTime(0, now + 0.65);
+        fizz.connect(ff); ff.connect(fg); fg.connect(master);
+        fizz.start(now + 0.1, Math.random() * 2, 0.6);
+        fizz.onended = () => { fizz.disconnect(); ff.disconnect(); fg.disconnect(); };
+      }
+
+      // Buzlu içeceklerde ince cam/buz şıngırtısı
+      if (iced) {
+        playGlassClink(now + 0.18, 0.022, 0.96);
+        playGlassClink(now + 0.34, 0.017, 1.07);
+      } else {
+        playGlassClink(now + 0.46, 0.016, 0.85);
+      }
+      return;
+    }
+
+    if (kind === 'sip') {
+      // Bardağı kaldırırken buz şıngırtısı (yalnızca buzlu içeceklerde)
+      if (iced) playGlassClink(now + 0.08, 0.015, 1.02 + Math.random() * 0.08);
+
+      // 1) Yumuşak yudum çekişi (bardak dudağa geldiğinde)
+      const sip = ctx.createBufferSource();
+      sip.buffer = pinkBuf;
+      const sf = ctx.createBiquadFilter();
+      sf.type = 'bandpass';
+      sf.frequency.setValueAtTime(920, now + 0.13);
+      sf.frequency.exponentialRampToValueAtTime(1480, now + 0.27);
+      sf.Q.value = 2.4;
+      const sg = ctx.createGain();
+      sg.gain.value = 0;
+      sg.gain.setValueAtTime(0, now + 0.13);
+      sg.gain.linearRampToValueAtTime(0.042, now + 0.18);
+      sg.gain.linearRampToValueAtTime(0, now + 0.29);
+      sip.connect(sf); sf.connect(sg); sg.connect(master);
+      sip.start(now + 0.13, Math.random() * 2, 0.18);
+      sip.onended = () => { sip.disconnect(); sf.disconnect(); sg.disconnect(); };
+
+      // 2) Gerçekçi, hafif yutkunma (ılık düşük-orta ton kayması)
+      for (const [offset, fStart, fEnd, peak] of [[0.32, 285, 158, 0.042], [0.46, 230, 145, 0.024]]) {
+        const t = now + offset;
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        g.gain.value = 0;
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(fStart, t);
+        osc.frequency.exponentialRampToValueAtTime(fEnd, t + 0.085);
+        g.gain.setValueAtTime(0, t);
+        g.gain.linearRampToValueAtTime(peak, t + 0.018);
+        g.gain.linearRampToValueAtTime(0, t + 0.095);
+        osc.connect(g); g.connect(master);
+        osc.start(t); osc.stop(t + 0.11);
+        osc.onended = () => { osc.disconnect(); g.disconnect(); };
+      }
+    }
+  }
+
+  /* ============ 7. SAHNE ORGU & ENSTRÜMANLAR ============ */
+  function playDrumHit(index) {
+    if (!ready || muted || ctx.state !== 'running') return;
+    const now = ctx.currentTime;
+    const hit = index % 12;
+
+    if (hit === 0) {
+      // Kick (Bas davul)
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      g.gain.value = 0;
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(145, now);
+      osc.frequency.exponentialRampToValueAtTime(42, now + 0.14);
+      g.gain.setValueAtTime(0, now);
+      g.gain.linearRampToValueAtTime(0.36, now + 0.005);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+      g.gain.linearRampToValueAtTime(0, now + 0.31);
+      osc.connect(g); g.connect(master);
+      osc.start(now); osc.stop(now + 0.33);
+      osc.onended = () => { osc.disconnect(); g.disconnect(); };
+    } else if (hit === 2 || hit === 1) {
+      // Snare (Trampet) veya Rimshot
+      const rim = hit === 1;
+      const osc = ctx.createOscillator();
+      const og = ctx.createGain();
+      og.gain.value = 0;
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(rim ? 460 : 210, now);
+      osc.frequency.exponentialRampToValueAtTime(rim ? 290 : 120, now + 0.06);
+      og.gain.setValueAtTime(0, now);
+      og.gain.linearRampToValueAtTime(rim ? 0.18 : 0.16, now + 0.003);
+      og.gain.linearRampToValueAtTime(0, now + (rim ? 0.065 : 0.12));
+      osc.connect(og); og.connect(master);
+      osc.start(now); osc.stop(now + 0.14);
+      osc.onended = () => { osc.disconnect(); og.disconnect(); };
+
+      if (!rim) {
+        const src = ctx.createBufferSource();
+        src.buffer = pinkBuf;
+        const flt = ctx.createBiquadFilter();
+        flt.type = 'bandpass';
+        flt.frequency.value = 2100;
+        flt.Q.value = 0.7;
+        const ng = ctx.createGain();
+        ng.gain.value = 0;
+        ng.gain.setValueAtTime(0, now);
+        ng.gain.linearRampToValueAtTime(0.22, now + 0.004);
+        ng.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+        ng.gain.linearRampToValueAtTime(0, now + 0.2);
+        src.connect(flt); flt.connect(ng); ng.connect(master);
+        src.start(now, Math.random() * 2, 0.22);
+        src.onended = () => { src.disconnect(); flt.disconnect(); ng.disconnect(); };
+      }
+    } else if (hit === 3 || hit === 4) {
+      // Kapalı / Açık Hi-Hat
+      const open = hit === 4;
+      const src = ctx.createBufferSource();
+      src.buffer = whiteBuf;
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = 6500;
+      const g = ctx.createGain();
+      g.gain.value = 0;
+      const dur = open ? 0.28 : 0.055;
+      g.gain.setValueAtTime(0, now);
+      g.gain.linearRampToValueAtTime(open ? 0.12 : 0.11, now + 0.003);
+      g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      g.gain.linearRampToValueAtTime(0, now + dur + 0.015);
+      src.connect(hp); hp.connect(g); g.connect(master);
+      src.start(now, Math.random() * 2, dur + 0.03);
+      src.onended = () => { src.disconnect(); hp.disconnect(); g.disconnect(); };
+    } else if (hit === 5 || hit === 6 || hit === 7) {
+      // Tomlar (Pes / Orta / Tiz)
+      const f0 = hit === 5 ? 120 : hit === 6 ? 165 : 225;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      g.gain.value = 0;
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f0 * 1.35, now);
+      osc.frequency.exponentialRampToValueAtTime(f0 * 0.72, now + 0.18);
+      g.gain.setValueAtTime(0, now);
+      g.gain.linearRampToValueAtTime(0.24, now + 0.005);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+      g.gain.linearRampToValueAtTime(0, now + 0.29);
+      osc.connect(g); g.connect(master);
+      osc.start(now); osc.stop(now + 0.31);
+      osc.onended = () => { osc.disconnect(); g.disconnect(); };
+    } else if (hit === 8) {
+      // Alkış (Clap)
+      for (let k = 0; k < 3; k++) {
+        const t = now + k * 0.012;
+        const src = ctx.createBufferSource();
+        src.buffer = pinkBuf;
+        const flt = ctx.createBiquadFilter();
+        flt.type = 'bandpass';
+        flt.frequency.value = 1400;
+        flt.Q.value = 1.4;
+        const g = ctx.createGain();
+        g.gain.value = 0;
+        const d = k === 2 ? 0.14 : 0.035;
+        g.gain.setValueAtTime(0, t);
+        g.gain.linearRampToValueAtTime(0.16, t + 0.003);
+        g.gain.linearRampToValueAtTime(0, t + d);
+        src.connect(flt); flt.connect(g); g.connect(master);
+        src.start(t, Math.random() * 2, d + 0.02);
+        src.onended = () => { src.disconnect(); flt.disconnect(); g.disconnect(); };
+      }
+    } else if (hit === 9 || hit === 11) {
+      // Crash / Ride Zil
+      const ride = hit === 11;
+      const src = ctx.createBufferSource();
+      src.buffer = whiteBuf;
+      const flt = ctx.createBiquadFilter();
+      flt.type = 'bandpass';
+      flt.frequency.value = ride ? 5200 : 4200;
+      flt.Q.value = ride ? 2.2 : 0.7;
+      const g = ctx.createGain();
+      g.gain.value = 0;
+      const dur = ride ? 0.45 : 0.65;
+      g.gain.setValueAtTime(0, now);
+      g.gain.linearRampToValueAtTime(ride ? 0.11 : 0.15, now + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      g.gain.linearRampToValueAtTime(0, now + dur + 0.03);
+      src.connect(flt); flt.connect(g); g.connect(master);
+      src.start(now, Math.random() * 2, dur + 0.05);
+      src.onended = () => { src.disconnect(); flt.disconnect(); g.disconnect(); };
+    } else {
+      // Cowbell / Konga (hit === 10)
+      const osc1 = ctx.createOscillator();
+      const osc2 = ctx.createOscillator();
+      const g = ctx.createGain();
+      g.gain.value = 0;
+      osc1.type = 'triangle'; osc2.type = 'triangle';
+      osc1.frequency.value = 540; osc2.frequency.value = 805;
+      g.gain.setValueAtTime(0, now);
+      g.gain.linearRampToValueAtTime(0.14, now + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+      g.gain.linearRampToValueAtTime(0, now + 0.18);
+      osc1.connect(g); osc2.connect(g); g.connect(master);
+      osc1.start(now); osc2.start(now);
+      osc1.stop(now + 0.2); osc2.stop(now + 0.2);
+      osc1.onended = () => { osc1.disconnect(); osc2.disconnect(); g.disconnect(); };
+    }
+  }
+
+  function organNoteOff(id) {
+    const v = organVoices.get(id);
+    if (!v || !ctx) return;
+    organVoices.delete(id);
+    const now = ctx.currentTime;
+    try {
+      v.gain.gain.cancelScheduledValues(now);
+      v.gain.gain.setValueAtTime(v.gain.gain.value, now);
+      v.gain.gain.linearRampToValueAtTime(0, now + v.release);
+      const stopAt = now + v.release + 0.03;
+      for (const o of v.oscs) o.stop(stopAt);
+    } catch { /* zaten durmuş */ }
+  }
+
+  function organStopAll() {
+    for (const id of [...organVoices.keys()]) organNoteOff(id);
+  }
+
+  function organNoteOn(id, midi, instrument = 'org', keyIndex = 0) {
+    init();
+    if (!ready || muted || ctx.state !== 'running') return;
+    if (instrument === 'davul') {
+      playDrumHit(keyIndex);
+      return;
+    }
+    organNoteOff(id);
+    const now = ctx.currentTime;
+    const freq = midiToFreq(midi);
+    const out = ctx.createGain();
+    out.gain.value = 0;
+
+    const flt = ctx.createBiquadFilter();
+    flt.type = 'lowpass';
+    flt.connect(out);
+    out.connect(master);
+
+    const oscs = [];
+    const extras = [];
+    let release = 0.12;
+
+    if (instrument === 'org') {
+      // Klasik Hammond tarzı drawbar org (sıcak harmonikler + tuş basılıyken sürekli ses)
+      flt.frequency.value = 3200;
+      for (const [ratio, lvl] of [[1, 0.55], [2, 0.3], [3, 0.14], [4, 0.08]]) {
+        const o = ctx.createOscillator();
+        const og = ctx.createGain();
+        o.type = 'sine';
+        o.frequency.value = freq * ratio;
+        og.gain.value = lvl;
+        o.connect(og); og.connect(flt);
+        o.start(now);
+        oscs.push(o); extras.push(og);
+      }
+      out.gain.setValueAtTime(0, now);
+      out.gain.linearRampToValueAtTime(0.22, now + 0.015);
+      release = 0.11;
+    } else if (instrument === 'piyano') {
+      // Sıcak elektrik / akustik piyano
+      flt.frequency.setValueAtTime(3800, now);
+      flt.frequency.exponentialRampToValueAtTime(1100, now + 0.9);
+      for (const [ratio, type, lvl] of [[1, 'triangle', 0.65], [2, 'sine', 0.22], [3, 'sine', 0.09]]) {
+        const o = ctx.createOscillator();
+        const og = ctx.createGain();
+        o.type = type;
+        o.frequency.value = freq * ratio;
+        og.gain.value = lvl;
+        o.connect(og); og.connect(flt);
+        o.start(now);
+        oscs.push(o); extras.push(og);
+      }
+      out.gain.setValueAtTime(0, now);
+      out.gain.linearRampToValueAtTime(0.24, now + 0.008);
+      out.gain.exponentialRampToValueAtTime(0.06, now + 0.55);
+      out.gain.exponentialRampToValueAtTime(0.001, now + 1.9);
+      out.gain.linearRampToValueAtTime(0, now + 2.0);
+      for (const o of oscs) o.stop(now + 2.05);
+      release = 0.16;
+    } else if (instrument === 'gitar') {
+      // Akustik / naylon telli gitar (pena atağı + hızlı sönümlenen tiz harmonikler)
+      flt.frequency.setValueAtTime(Math.min(5200, freq * 7), now);
+      flt.frequency.exponentialRampToValueAtTime(Math.max(420, freq * 1.8), now + 0.45);
+      flt.Q.value = 1.1;
+      for (const [ratio, type, lvl] of [[1, 'triangle', 0.68], [2, 'sawtooth', 0.16], [3, 'sine', 0.1]]) {
+        const o = ctx.createOscillator();
+        const og = ctx.createGain();
+        o.type = type;
+        o.frequency.value = freq * ratio;
+        og.gain.value = lvl;
+        o.connect(og); og.connect(flt);
+        o.start(now);
+        oscs.push(o); extras.push(og);
+      }
+      out.gain.setValueAtTime(0, now);
+      out.gain.linearRampToValueAtTime(0.24, now + 0.006);
+      out.gain.exponentialRampToValueAtTime(0.045, now + 0.42);
+      out.gain.exponentialRampToValueAtTime(0.001, now + 1.55);
+      out.gain.linearRampToValueAtTime(0, now + 1.65);
+      for (const o of oscs) o.stop(now + 1.7);
+      release = 0.12;
+    } else {
+      // Synth (Sıcak yaz synth'i: hafif detune çift osilatör)
+      flt.frequency.setValueAtTime(1600, now);
+      flt.frequency.linearRampToValueAtTime(3400, now + 0.18);
+      flt.Q.value = 1.4;
+      for (const det of [-6, 6]) {
+        const o = ctx.createOscillator();
+        const og = ctx.createGain();
+        o.type = 'sawtooth';
+        o.frequency.value = freq;
+        o.detune.value = det;
+        og.gain.value = 0.32;
+        o.connect(og); og.connect(flt);
+        o.start(now);
+        oscs.push(o); extras.push(og);
+      }
+      out.gain.setValueAtTime(0, now);
+      out.gain.linearRampToValueAtTime(0.18, now + 0.035);
+      release = 0.24;
+    }
+
+    const cleanup = () => {
+      for (const o of oscs) try { o.disconnect(); } catch {}
+      for (const x of extras) try { x.disconnect(); } catch {}
+      try { flt.disconnect(); out.disconnect(); } catch {}
+      if (organVoices.get(id)?.gain === out) organVoices.delete(id);
+    };
+    oscs[0].onended = cleanup;
+    organVoices.set(id, { oscs, gain: out, release });
+  }
+
   /* ============ HER KAREDE GÜNCELLEME ============ */
   function update(dt, player, areaName, playing, billiardsActive) {
     if (!ready) return;
@@ -706,12 +1268,16 @@ export function createAudio() {
 
     const p = player.pos;
     const indoors = isIndoors(p);
+    const submerged = !!(playing && player.swim && player.cam && player.waterY !== undefined && player.cam.position.y < player.waterY);
+
+    // Sualtı ortam sesi (dalınca yumuşak boğuk sualtı sesi açılır)
+    smoothParam(underwaterGain.gain, submerged ? 0.16 : 0, now, 0.16, 0.003);
 
     // --- 1. DENİZ DALGA SESİ ---
     // Kıyıya olan uzaklık (deniz içindeyken 0); bina içinde hiç duyulmaz, yalnızca denize yaklaşınca açılır
     const distToShore = Math.max(0, shoreZ(p.x) - p.z);
     const seaProx = 1 - smoothstep(2, 40, distToShore);
-    const targetSea = indoors ? 0 : seaProx * 0.68;
+    const targetSea = indoors ? 0 : seaProx * (submerged ? 0.18 : 0.68);
 
     smoothParam(seaGain.gain, targetSea, now, 0.22, 0.003);
     seaPhase1 += dt * 0.72; // ~8.7 sn döngü
@@ -764,10 +1330,12 @@ export function createAudio() {
     smoothParam(musicFilter.frequency, inMusicZone ? 5000 : 1100 + musicIntensity * 2200, now, 0.22, 20);
     if (!muted && ctx.state === 'running') scheduleMusic();
 
-    // --- 4. ADIM SESİ ---
+    // --- 4. ADIM & YÜZME SESİ ---
     if (!playing || billiardsActive || player.fly) {
       stepDist = 0;
       wasOnGround = true;
+      wasSwimming = false;
+      wasSubmerged = false;
       prevY = p.y;
       return;
     }
@@ -776,17 +1344,42 @@ export function createAudio() {
     const running = player.keys.has('ShiftLeft') || player.keys.has('ShiftRight');
 
     if (player.swim) {
+      // Suya ilk giriş şıpırtısı
+      if (!wasSwimming) {
+        playWaterSplash(Math.min(1.15, 0.75 + Math.abs(player.vel.y) * 0.12));
+        swimTimer = 0.25;
+        treadTimer = 1.8;
+      }
+      // Sualtına dalış / yüzeye çıkış geçişleri
+      if (submerged && !wasSubmerged) {
+        playUnderwaterBubbles(4, 1.0);
+      } else if (!submerged && wasSubmerged) {
+        playWaterSplash(0.55);
+      }
+      wasSwimming = true;
+      wasSubmerged = submerged;
+
       if (speed > 0.35) {
-        swimTimer += dt * (running ? 1.45 : 1.0);
-        if (swimTimer >= 0.65) {
+        swimTimer += dt * (running ? 1.4 : 1.0);
+        if (swimTimer >= 0.68) {
           swimTimer = 0;
-          playFootstep('water', running, false);
+          playSwimStroke(running, submerged);
+        }
+        treadTimer = 1.6;
+      } else if (!submerged) {
+        // Suda dururken çok hafif su çalkantısı
+        treadTimer -= dt;
+        if (treadTimer <= 0) {
+          treadTimer = 2.4 + Math.random() * 1.4;
+          playTreadRipple();
         }
       }
       wasOnGround = false;
       prevY = p.y;
       return;
     }
+    wasSwimming = false;
+    wasSubmerged = false;
 
     const g = player.ph.ground(p.x, p.y, p.z, 0.45);
     const onGround = p.y <= g + 0.08;
@@ -831,8 +1424,13 @@ export function createAudio() {
     unlock: init,
     tableSound,
     stopTable,
+    drinkSound,
+    organNoteOn,
+    organNoteOff,
+    organStopAll,
     update,
     toggleMute,
     get muted() { return muted; },
+    get bus() { return ready ? { ctx, master } : null; }, // gösteri müziği buraya bağlanır
   };
 }

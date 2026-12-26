@@ -5,8 +5,8 @@ import { START } from './clock.js';
 import { GUESTS } from '../world/guests.js';
 
 const sum = rows => rows.reduce((a, r) => a + r.total, 0);
-test('herkes 1000 $ ile başlar, hafta pazartesi 07:00 da biter', () => {
-  assert.equal(END % 1440, 420); assert.equal(END - START, 7 * 1440);
+test('herkes 1000 $ ile başlar, yedinci gün pazar 21:00 da biter', () => {
+  assert.equal(END % 1440, 21 * 60); assert.equal(Math.floor(END / 1440), 6);
   assert.ok(createField(GUESTS, 5)(START).every(r => r.total === 1000 && r.cash + r.chips === 1000));
 });
 test('sonuç saate bağlıdır: adım adım, tek seferde ya da geri sarınca aynı', () => {
@@ -25,4 +25,4 @@ test('sıralama para + çip toplamına göre, eşitlikte oyuncu önde', () => {
   const r = rank([{ id: 'a', name: 'A', cash: 500, chips: 500, total: 1000 }, { id: 'b', name: 'B', cash: 0, chips: 1200, total: 1200 }], { cash: 100, chips: 900 });
   assert.deepEqual(r.map(x => x.id), ['b', 'player', 'a']); assert.deepEqual(r.map(x => x.place), [1, 2, 3]);
 });
-test('kalan süre', () => { assert.equal(left(START), '7 gün 0 saat'); assert.equal(left(END - 90), '1 saat'); assert.equal(left(END - 5), '5 dakika'); });
+test('kalan süre', () => { assert.equal(left(START), '6 gün 14 saat'); assert.equal(left(END - 90), '1 saat'); assert.equal(left(END - 5), '5 dakika'); });

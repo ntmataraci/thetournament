@@ -1,0 +1,9 @@
+#story{position:fixed;inset:0;z-index:40;pointer-events:none;color:#fff6e1}
+#story[hidden]{display:none}
+#story .dark{position:absolute;inset:0;background:#000;opacity:0}
+#story .bar{position:absolute;left:0;right:0;height:9vh;background:#000}#story .bar:first-of-type{top:0}#story .bar.low{bottom:0}
+#story .line{position:absolute;left:50%;bottom:12vh;transform:translateX(-50%);width:min(820px,90vw);text-align:center;text-shadow:0 2px 10px #000,0 0 4px #000}
+#story .line small{display:block;color:#ffe0a4;font-size:16px;margin-bottom:4px}#story .line p{margin:0;font:clamp(20px,3.4vh,30px)/1.4 Georgia,serif}
+#story .skip{position:absolute;right:22px;bottom:2.8vh;font-size:14px;color:#cfc3ac}
+#story .end{position:absolute;inset:0;display:grid;place-items:center;font:400 clamp(54px,12vh,120px) Georgia,serif;letter-spacing:.06em;color:#e9dcc0;opacity:0}
+.story #menu,.story #hint,.story #dot,.story #where,.story #look,.story #say,.story #portrait,.story #clock,.story #purse,.story #league,.story #refreshment,.story #news,.story #offer{display:none!important}

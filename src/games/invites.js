@@ -14,7 +14,7 @@ function distance(p,v) {
   if(Math.abs(p.y)>.7) return Infinity;
   return Math.hypot(Math.max(0,Math.abs(p.x-v.x)-(v.w??0)),Math.max(0,Math.abs(p.z-v.z)-(v.h??0)));
 }
-export function createInvites(npcs,player,tables,billiards,sports,salon,clock,canPay=()=>true) {
+export function createInvites(npcs,player,tables,billiards,sports,salon,clock,canPay=()=>true,{temper=()=>undefined,taken=()=>false}={}) {
   let playing=null;
   function near() {
     if(player.fly) return;
@@ -46,7 +46,7 @@ export function createInvites(npcs,player,tables,billiards,sports,salon,clock,ca
   function candidates(v) {
     if(!v) return [];
     return npcs.list.filter(n=>{
-      if(!n.room || !n.root.visible || n.asleep || n.swim || n.act==='room' || n.act==='sleep' || !canPay(n.id)) return false;
+      if(!n.room || !n.root.visible || n.asleep || n.swim || n.act==='room' || n.act==='gather' || n.act==='sleep' || taken(n.id) || !canPay(n.id)) return false;
       return inArea(n.root.position,v);
     }).sort((a,b)=>distance(a.root.position,v)-distance(b.root.position,v));
   }
@@ -61,7 +61,7 @@ export function createInvites(npcs,player,tables,billiards,sports,salon,clock,ca
     });
   }
   function start(guest,v) {
-    const opponent=rival(guest,v.type);
+    const opponent=rival(guest,v.type,temper(guest.id));
     if(v.type==='carom' && !billiards.enter(opponent)) return false;
     if((v.type==='tennis'||v.type==='golf') && !sports.enter(names[v.type],opponent)) return false;
     clock.normal();
@@ -84,9 +84,10 @@ export function createInvites(npcs,player,tables,billiards,sports,salon,clock,ca
         playing.root.rotation.y=playing.savedYaw;
         playing.match=null;
         playing.swing=0;
+        playing.shown=null;
       }
     }
     playing=null;
   }
-  return {near,candidates,choices,start,finish,availability};
+  return {get guest(){return playing;},near,candidates,choices,start,finish,availability};
 }

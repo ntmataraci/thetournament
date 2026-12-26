@@ -18,4 +18,3 @@
 #cashier .all:hover:not(:disabled){background:#ecd9ad;color:#2b2520}
 #cashier button:disabled{opacity:.3;cursor:not-allowed}
 #cashier footer{color:#d9cbb6;line-height:1.5;min-height:3em}
-#newgame{color:#d9cbb6;padding:0 0 22px;margin-top:-12px}#newgame:hover{color:#fff}

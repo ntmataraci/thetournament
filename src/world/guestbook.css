@@ -7,6 +7,7 @@
 #guestbook h2{font:normal 1.75em Georgia;margin:0}
 #guestbook button{padding:.6em .8em;border:1px solid #f4d9a758;border-radius:6px;color:#f4d9a7}
 #guestbook button:hover,#guestbook button[aria-pressed=true]{color:#18312f;background:#f4d9a7}
+#guestbook .answers:not(:empty){margin-top:.7em}#guestbook .answers button{border-color:#8fd0b8;color:#c9f0e0}
 #guestbook small{color:#e5c68a;letter-spacing:.06em;font-size:.94em}
 #guestbook .roster{max-height:65vh;overflow:auto;scrollbar-color:#ba9b69 #142322;padding-right:.6em}
 #guestbook details{border-top:1px solid #f5dbac30}

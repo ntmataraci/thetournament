@@ -1,0 +1,7 @@
+#sleep{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:min(92vw,360px);padding:22px 26px;background:#142a2aee;color:#fff6e3;border:1px solid #cebb8a88;border-radius:12px;box-shadow:0 8px 32px #0003}
+#sleep h2{font:400 26px Georgia,serif;color:#ffe0a4;margin:0 0 8px}
+#sleep p{margin:0 0 16px;line-height:1.5}
+#sleep button{display:block;width:100%;padding:11px 0;border-top:1px solid #fff2}
+#sleep button:hover{color:#ffe0a4}
+#night{position:fixed;inset:0;display:grid;place-items:center;background:#05080d;color:#ecd9ad;font:400 38px Georgia,serif}
+#sleep[hidden],#night[hidden]{display:none}

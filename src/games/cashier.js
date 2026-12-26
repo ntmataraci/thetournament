@@ -1,11 +1,11 @@
 import './cashier.css';
-import { money, count, START_CASH } from '../core/wallet.js';
+import { money, count } from '../core/wallet.js';
 
 const CHIPS = [[5, '#b8322c'], [25, '#2b4c8c'], [100, '#2f7a4a'], [500, '#1f1f22']];
 // Gazinodaki kayıt masasının müşteri tarafı
 const DESK = { x: -14.95, z0: -9.3, z1: -6.1, reach: 1.25 };
 
-export function createCashier(wallet, audio, onExit, onReset) {
+export function createCashier(wallet, audio, onExit) {
   const purse = document.createElement('div'); purse.id = 'purse';
   const panel = document.createElement('section'); panel.id = 'cashier'; panel.hidden = true;
   document.body.append(purse, panel);
@@ -31,12 +31,6 @@ export function createCashier(wallet, audio, onExit, onReset) {
     note = buy ? `${count(n)} aldın.` : `${count(n)} bozdurdun, ${money(n)} aldın.`;
     if (buy ? wallet.buy(n) : wallet.sell(n)) audio.tableSound('chips');
   };
-
-  // Menüdeki "yeni oyun": para bitince ya da baştan başlamak istenince
-  const fresh = document.createElement('button'); fresh.id = 'newgame'; let sure = false;
-  const idle = () => { sure = false; fresh.textContent = `Yeni oyun (${money(START_CASH)} ile başla)`; }; idle();
-  fresh.onclick = () => { if (!sure) { sure = true; fresh.textContent = 'Emin misin? Paran, çiplerin ve gün sıfırlanır. Onaylamak için tekrar tıkla.'; return; } wallet.reset(); onReset?.(); location.reload(); };
-  fresh.onblur = idle; document.getElementById('play').after(fresh);
 
   return {
     get active() { return !panel.hidden; },

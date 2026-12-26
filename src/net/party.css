@@ -1,0 +1,14 @@
+#party{border:1px solid #ecd9ad66;border-radius:3px;padding:12px 14px;margin-bottom:18px;font-size:15px}
+#party h2{font:400 21px Georgia,serif;margin:0 0 8px}#party p{margin:6px 0!important;font-size:13px}
+#party .line{display:flex;gap:8px;margin-top:8px}#party .line>*{flex:1;min-width:0}
+#party input,#party select{font:inherit;color:#fffaf0;background:#1d1814;border:1px solid #ecd9ad55;border-radius:3px;padding:8px 10px}
+#party button{border:1px solid #ecd9ad66;border-radius:3px;padding:8px 10px;text-align:center}#party button:hover:enabled{background:#ecd9ad22}#party button:disabled{opacity:.5}
+#party .code{font:600 27px Consolas,monospace;letter-spacing:.18em;color:#ffe6ab;user-select:all}
+#party ul{list-style:none;margin:8px 0 0;padding:0}#party li{padding:4px 0;border-top:1px solid #ecd9ad22}
+#chat{position:fixed;left:28px;bottom:66px;z-index:6;width:min(360px,60vw);font-size:15px;text-shadow:0 1px 5px #000;pointer-events:none}
+#chat div{overflow-wrap:anywhere}#chat b{color:#ffe0a4;font-weight:600}
+#chat input{pointer-events:auto;width:100%;margin-top:6px;font:inherit;color:#fffaf0;background:#132b2af2;border:1px solid #b79863;border-radius:6px;padding:8px 10px}
+#menu:not(.hide)~#chat{display:none}
+#offer{position:fixed;z-index:7;left:50%;top:9%;transform:translateX(-50%);background:#132b2af7;border:1px solid #b79863;border-radius:12px;padding:14px 20px;color:#fff6e1;text-align:center;max-width:92vw}
+#offer h2{font:400 22px Georgia,serif;margin:0 0 10px}#offer nav{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+#offer button{border:1px solid #f4d9a758;border-radius:6px;color:#f4d9a7;padding:8px 12px}#offer button:hover{color:#18312f;background:#f4d9a7}

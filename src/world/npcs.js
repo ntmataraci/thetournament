@@ -6,10 +6,13 @@ import { GUESTS } from './guests.js';
 import { dressGuest } from './wardrobe.js';
 import { F1, POOL_WATER_Y, SEA_Y, inPool } from './layout.js';
 import { Nav } from './nav.js';
-import { spotsFor, timeline, actAt, PACE } from './schedule.js';
+import { spotsFor, timeline, actAt, gatherFrom, gathering, PACE } from './schedule.js';
 import { swimwear, isSwim, changingRoom } from './swimwear.js';
+import { CHARACTERS } from './characters.js';
+import { applyEmote, applyGait } from './emotes.js';
 import { POSES, props, rig, createRally } from './poses.js';
 
+const GAIT = Object.fromEntries(Object.entries(CHARACTERS).map(([id, c]) => [id, c.gait]));
 const S = Math.PI, E = Math.PI / 2, W = -Math.PI / 2; // bakış yönü (0 = deniz / +Z, S = kuzey, E = doğu, W = batı)
 // Duraklar: [x, z, yön, bekleme sn]. NPC durakları sırayla gezer, sonra geri döner.
 export const NPCS = [
@@ -28,7 +31,7 @@ const TURN = 4, NOTICE = 2.6, SEE = 45;
 const angle = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 // Yürüyüşteki ileri kaymayı kalçadan çıkarır; yerinde yürüyüş + gerçek hız (m/sn) döner
-function inPlace(clip) {
+export function inPlace(clip) {
   const c = clip.clone(), t = c.tracks.find(t => /Hips\.position$/.test(t.name));
   if (!t) return { clip: c, speed: 1 };
   const n = t.times.length, v = t.values, d = v[(n - 1) * 3 + 2] - v[2], end = v[(n - 1) * 3 + 2];
@@ -67,7 +70,7 @@ export function createNpcs(scene, physics, patch, doors = []) {
     const n = { ...def, def, wear, suited: false, pause: 0, root, body, blob, bones: rig(body), mixer, idle, walk, speed: w.speed, col, k: 0, w: 0, t: 0, since: 0, swing: 0, seed: list.length * 1.7,
       act: null, spots: [], at: 0, dir: 1, wait: 0, route: null, floor: def.y, held: 0, there: false, swim: false, narrow: def.id in SHARED };
     n.posed = Object.values(n.bones); for (const b of n.posed) b.userData.q = b.quaternion.clone();
-    n.plan = timeline(def, n.speed); list.push(n);
+    n.plan = timeline(def, n.speed); n.called = gatherFrom(def, n.plan, n.speed); list.push(n);
   })).then(all => { all.forEach((r, i) => { if (r.status === 'rejected') console.error('NPC yüklenemedi:', NPCS[i].id, r.reason); }); loaded = true; });
 
   const nav = new Nav(physics, doors), rally = createRally(scene);
@@ -141,11 +144,12 @@ export function createNpcs(scene, physics, patch, doors = []) {
         n.walk.setEffectiveWeight(a.running ? .65 : 0);
         n.idle.setEffectiveWeight(a.running ? .35 : 1);
         n.mixer.update(dt);
-        if(a.pose) POSES[a.pose](n,1,n.t);
+        n.shown=a.pose; if(a.pose) POSES[a.pose](n,1,n.t);
+        applyEmote(n,dt);
         props(scene,n,a.pose);
         continue;
       }
-      const act = actAt(n.plan, min).act;
+      const act = gathering(n.called, min) ? 'gather' : actAt(n.plan, min).act;
       if (jump || !n.act) snap(n, act);
       else if (act !== n.act && !n.talking && paths) { paths--; n.act = act; n.spots = spotsFor(n.def, act); n.dir = 1; leave(n, 0); }
       n.root.visible = dist < SEE && !(court && Math.hypot(court.x - p.x, court.z - p.z) < 25 && (n.act === 'golf' || n.act === 'tennis'));
@@ -169,7 +173,7 @@ export function createNpcs(scene, physics, patch, doors = []) {
           }
         }
       } else {
-        const near = dist < NOTICE && !s.pose && !n.swim;
+        const near = dist < NOTICE && !s.pose && !n.swim && n.act !== 'gather';
         if (near) face = Math.atan2(dx, dz); else if (s.yaw !== undefined) face = s.yaw;
         if (s.pose === 'golf') n.swing = Math.max(0, Math.sin((n.t - n.since - 4) * 2.4)) * (n.t - n.since > 4 && n.t - n.since < 5.31 ? 1 : 0);
         if (s.pose === 'tennis' && n.slide !== undefined) { const e = n.slide - p.z, m = Math.sign(e) * Math.min(Math.abs(e), 2.6 * sim); p.z += m; if (Math.abs(e) > .06) n.k = Math.max(n.k, .45); }
@@ -190,6 +194,8 @@ export function createNpcs(scene, physics, patch, doors = []) {
         n.walk.timeScale = n.pace ?? 1; n.walk.setEffectiveWeight(n.k); n.idle.setEffectiveWeight(1 - n.k); for (const b of n.posed) b.quaternion.copy(b.userData.q); n.mixer.update(sim > dt ? dt * 2 : dt); for (const b of n.posed) b.userData.q.copy(b.quaternion); // mikser değişmeyen kemiği yeniden yazmaz
         n.body.position.set(0, 0, 0); n.body.rotation.set(0, 0, 0);
         if (n.shown) POSES[n.shown](n, n.w * n.w * (3 - 2 * n.w), n.t);
+        if (GAIT[n.id] && !n.shown && (GAIT[n.id] !== 'sway' || clock.hour >= 19 || clock.hour < 5)) applyGait(n, GAIT[n.id]);
+        applyEmote(n, dt);
         if (Math.abs(n.side) > .001) n.body.position.x -= n.side; n.blob.position.x = -n.side;
       }
       props(scene, n, n.shown);
@@ -198,5 +204,8 @@ export function createNpcs(scene, physics, patch, doors = []) {
     if (pair.length < 2) for (const n of pair) { n.swing = 0; n.slide = 40.25; }
     useDoors(sim);
   }
-  return { list, ready, nav, update };
+  // Açılış konuşması başlarken yolda kalan varsa yerine geçer
+  function gather() { for (const n of list) { n.talking = false; n.emote = null; if (!(n.act === 'gather' && n.there)) snap(n, 'gather'); } }
+  const done = new Map(); for (const [url, a] of assets) a.then(v => done.set(url, v), () => {});
+  return { list, ready, nav, update, gather, asset: url => done.get(url) }; // asset: yüklenmiş model (polisler aynı gövdeyi giyer)
 }

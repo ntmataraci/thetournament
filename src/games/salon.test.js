@@ -36,9 +36,26 @@ test('poker blind, raise, fold, showdown and pot settlement',()=>{
   assert.equal(new Set([...h.deck,...h.hands.flat(),...h.board]).size,52);
 });
 
+test('domino: eli en büyük çift açar',()=>{
+  for(let j=0;j<400;j++) {
+    const g=new Domino();
+    const doubles=g.hands.map(h=>Math.max(-1,...h.filter(t=>t[0]===t[1]).map(t=>t[0])));
+    const top=Math.max(...doubles);
+    assert.ok(top>=0);
+    assert.equal(doubles[g.turn],top);
+    assert.equal(g.moves.length,1);
+    assert.deepEqual(g.hands[g.turn][g.moves[0].index],[top,top]);
+    const other=g.hands[g.turn].findIndex(t=>t[0]!==top || t[1]!==top);
+    g.play(other,0);
+    assert.equal(g.line.length,0);
+    if(g.turn) g.bot(); else g.play(g.moves[0].index,0);
+    assert.deepEqual(g.line,[[top,top]]);
+  }
+});
+
 test('draw domino conserves tiles, matches ends and settles blocked games',()=>{
   for(let j=0;j<50;j++){
-    const g=new Domino(j%2);
+    const g=new Domino();
     for(let i=0;i<100&&!g.done;i++){
       const m=g.moves[0];
       g.play(m?.index,m?.end);
