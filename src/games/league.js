@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import './league.css';
-import { money } from '../core/wallet.js';
+import { money, STAKE } from '../core/wallet.js';
 import { createField, rank, left, END } from '../core/standings.js';
 
 const KEY = 'turnuva', TOP = 5, nf = n => n.toLocaleString('tr-TR');
@@ -12,7 +12,9 @@ export function createLeague({ scene, patch, wallet, clock, guests, onFinish, on
   const save = load();
   if (!Number.isInteger(save.seed)) save.seed = 1 + Math.floor(Math.random() * 2 ** 31);
   const store = () => localStorage.setItem(KEY, JSON.stringify(save)); store();
-  const field = createField(guests, save.seed);
+  if (!Array.isArray(save.deals)) save.deals = [];
+  const field = createField(guests, save.seed, save.deals);
+  wallet.onResult((id, gain) => { if (save.final || clock.minutes >= END) return; save.deals.push([id, clock.minutes, gain]); store(); dirty = true; });
 
   const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 512; const g = cv.getContext('2d');
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
@@ -49,7 +51,7 @@ export function createLeague({ scene, patch, wallet, clock, guests, onFinish, on
     const m = Math.floor(clock.minutes); if (m === at && !dirty) return; at = m; dirty = false;
     const all = rows(), list = shown(all), note = save.final ? 'Son sıralama' : 'Bitişe ' + left(clock.minutes), k = JSON.stringify([list, note]);
     if (k === key) return; key = k; draw(list, note);
-    panel.innerHTML = `<header><h2>Liderlik tablosu</h2><span>${note}</span></header>${table(list)}<footer>Pazartesi 07:00’de birinci olan kazanır. Masadaki bahis sayılmaz. L ile kapat.</footer>`;
+    panel.innerHTML = `<header><h2>Liderlik tablosu</h2><span>${note}</span></header>${table(list)}<footer>Pazartesi 07:00’de birinci olan kazanır. Süren maçların bahsi bitişte iade edilir. L ile kapat.</footer>`;
   }
   function finale() {
     const all = save.final, me = all.find(r => r.id === 'player'), won = me.place === 1;
@@ -64,6 +66,7 @@ export function createLeague({ scene, patch, wallet, clock, guests, onFinish, on
   return {
     get over() { return !end.hidden; },
     get rows() { return rows(); },
+    canPay: id => !!save.final || (field(clock.minutes).find(g => g.id === id)?.total ?? 0) >= STAKE,
     toggle() { panel.hidden = !panel.hidden; },
     update() {
       if (!save.final && clock.minutes >= END) { onFinish(); save.final = rank(field(END), wallet); store(); dirty = true; panel.hidden = true; finale(); }

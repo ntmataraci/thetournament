@@ -3,6 +3,7 @@ import { price, insufficient } from './wagers.js';
 import { Blackjack, Poker, rank, suit, total, categories, best } from './cards.js';
 import { Domino } from './domino.js';
 import { TableMatch } from './matches.js';
+import { pack, revive } from '../core/saves.js';
 import { Tavla, BAR, OFF, legal } from './tavla.js';
 import './salon.css';
 
@@ -89,13 +90,38 @@ function tavlaView(g,selected) {
 const need={blackjack:10,poker:40};
 // Bu elde şu ana kadar masaya koyduğum çip
 const staked=g=>g instanceof Blackjack?g.bet:(g.pot+g.paid[0]-g.paid[1])/2;
-export function createSalon(tables,onExit,audio,wallet) {
+export function createSalon(tables,onExit,audio,wallet,saves) {
   const sound=audio.tableSound;
   const panel=document.createElement('section');
   panel.id='salon';
   panel.hidden=true;
   document.body.append(panel);
   let table=null, selected=null, timer;
+  const states=t=>[t,...(t.matches?.values()??[])];
+  const live=s=>s.bet ? s.bet.active : !!s.game && !s.game.done && !!need[s.type];
+  const stored=saves?.part('salon',()=>tables.flatMap((t,at)=>states(t).filter(s=>s.game && live(s)).map(s=>
+    ({at,guest:s.opponent?.id,bet:!!s.bet,...pack({game:s.game,series:s.series,score:s.score,round:s.round,stake:s.stake,booked:s.booked})}))));
+  for(const {at,guest,bet,game,series,...rest} of stored??[]) {
+    const t=tables[at];
+    if(!t) continue;
+    let s=t;
+    if(guest) (t.matches??=new Map()).set(guest,s={type:t.type,opponent:{id:guest}});
+    Object.assign(s,rest,{game:revive(new games[t.type](),game)});
+    if(bet) s.bet=wallet.resume(guest);
+    if(series) {
+      s.series=revive(new TableMatch(t.type),series);
+      if(series.last && s.game.done) s.series.last=s.game; // aynı el iki kez sayılmasın
+    }
+  }
+  // Turnuva bitti: masada kalan nakit ve çipler iade edilir
+  function refund() {
+    for(const t of tables) for(const s of states(t)) {
+      if(!live(s)) continue;
+      if(s.bet) s.bet.finish(0); else wallet.change(-(s.booked??0));
+      s.game=s.series=null;
+    }
+    saves?.save();
+  }
   function nearby(p) {
     let closest, distance=1.45;
     for(const t of tables) {
@@ -119,7 +145,7 @@ export function createSalon(tables,onExit,audio,wallet) {
   }
   function deal() {
     if(cashGame(table) && !table.bet?.active) {
-      table.bet=wallet.wager();
+      table.bet=wallet.wager(table.opponent?.id);
       if(!table.bet) return;
     }
     table.booked=0;
@@ -206,6 +232,7 @@ export function createSalon(tables,onExit,audio,wallet) {
         section.innerHTML=section.innerHTML.replaceAll('Krupiye',table.opponent.name).replaceAll('Rakip',table.opponent.name).replaceAll('çip','puan');
       }
     }
+    saves?.save();
   }
   function chooseStake() {
     const poker=table.type==='poker';
@@ -302,13 +329,15 @@ export function createSalon(tables,onExit,audio,wallet) {
   };
   return {
     get active() {return !!table;},
-    nearby,leave,
+    nearby,leave,refund,
     hint:t=>'E · '+names[t.type]+(t.bet?.active || (t.game && !t.game.done)?' · Devam et':cashGame(t)?' · '+price+' iddia':' oyna'),
     enter(t,opponent=null) {
       if(opponent) {
         t.matches??=new Map();
         if(!t.matches.has(opponent.id)) t.matches.set(opponent.id,{type:t.type,opponent});
         table=t.matches.get(opponent.id);
+        table.opponent=opponent;
+        if(table.game) table.game.opponent=opponent;
       } else table=t;
       selected=null;
       if(!table.game) {

@@ -6,16 +6,21 @@ const valid = n => Number.isFinite(n) && n >= 0;
 
 export function createWallet(store = globalThis.localStorage) {
   let cash = START_CASH, chips = 0;
-  const listeners = new Set();
+  const listeners = new Set(), results = new Set();
   try { const s = JSON.parse(store.getItem(KEY)); if (s && valid(s.cash) && valid(s.chips)) ({ cash, chips } = s); } catch { /* bozuk kayıt: baştan başla */ }
   const save = () => { store.setItem(KEY, JSON.stringify({ cash, chips })); listeners.forEach(f => f()); };
   return {
     get cash() { return cash; },
     get chips() { return chips; },
-    wager() {
+    // guest: karşıdaki misafirin kimliği; sonuç onun turnuva parasına da işlenir
+    wager(guest = null) {
       if (cash < STAKE) return null;
       cash -= STAKE;
       save();
+      return this.resume(guest);
+    },
+    // parası daha önce yatırılmış, kayıttan dönen bahis
+    resume(guest = null) {
       let result = null;
       return {
         get active() { return result === null; },
@@ -27,6 +32,7 @@ export function createWallet(store = globalThis.localStorage) {
           if (result !== null || !Number.isFinite(outcome)) return;
           result = Math.sign(outcome);
           cash += STAKE * (1 + result);
+          if (guest !== null && result) results.forEach(f => f(guest, -STAKE * result));
           save();
         }
       };
@@ -36,6 +42,7 @@ export function createWallet(store = globalThis.localStorage) {
     // masada kazanılan / yatırılan çip
     change(n) { if (!n) return; chips = Math.max(0, chips + n); save(); },
     reset() { cash = START_CASH; chips = 0; save(); },
+    onResult(f) { results.add(f); }, // f(misafir, misafirin kazancı)
     onChange(f) { listeners.add(f); f(); },
   };
 }

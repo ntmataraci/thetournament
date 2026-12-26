@@ -2,6 +2,8 @@ export const courtCenter=[41,40.25];
 const G=9.81, R=.034, STEP=1/180;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const stepToward=(v,to,d)=>v+clamp(to-v,-d,d);
+const height=(p,t)=>p.y+p.vy*t-G*t*t/2;
+const runSpeed=skill=>3.6+2.7*skill;
 export const strokes={
   serve:{name:'Servis',bounce:.7,pace:.79},
   forehand:{name:'Forehand',bounce:.72,pace:.84},
@@ -66,7 +68,11 @@ export class Tennis {
     const stroke=serve?'serve':i?'forehand':this.pending;
     this.stroke=stroke;
     this.players[i].stroke=stroke;
-    const targetZ=i ? (serve?this.side*(1.1+this.random()*2.3):(this.random()-.5)*7.65) : this.target;
+    const skill=this.opponent?.skill??.65;
+    let targetZ=i ? (serve?this.side*(1.1+this.random()*2.3):(this.random()-.5)*7.65) : this.target;
+    const userZ=this.players[0].z;
+    if(i && !serve && userZ && this.random()<clamp((skill-.45)*2,0,1))
+      targetZ=-Math.sign(userZ)*(2+Math.abs(targetZ)*.5);
     const targetX=dir*(serve?5:i?8.6+this.random()*1.55:this.depth);
     // Solve the launch velocity for the selected landing point. Flight time
     // controls the arc independently of the lateral angle and shot depth.
@@ -87,10 +93,32 @@ export class Tennis {
     this.bounces=0;
     this.phase='play';
     this.swingTime=0;
-    this.reaction=.21+this.random()*.24 + (this.opponent ? (.65-this.opponent.skill)*.5 : 0);
+    this.reaction=.18+this.random()*.2+(.65-skill)*.44;
+    if(!i) this.planReturn(duration,skill);
     this.rally++;
     if(!i && serve) this.target=0;
     sound('racket');
+  }
+  planReturn(duration,skill) {
+    const cpu=this.players[1],p=this.ball,{bounce,pace}=strokes[this.stroke];
+    const vy=(G*duration-p.vy)*bounce;
+    const width=Math.min(1,Math.abs(this.landing.z)/4);
+    const error=(this.random()*2-1)*(2.6-1.6*skill)*(.3+.7*width);
+    let best=Infinity;
+    // First playable intercept within running range, or the closest attempt.
+    for(let t=.03;t<2*vy/G;t+=.02) {
+      const y=R+vy*t-G*t*t/2;
+      const x=this.landing.x+p.vx*pace*t;
+      if(x>13.25) break;
+      if(y<=.14 || y>=2.22) continue;
+      const z=clamp(this.landing.z+p.vz*pace*t+error,-5.8,5.8);
+      const gap=Math.hypot(x-cpu.x,z-cpu.z)-runSpeed(skill)*(duration+t-this.reaction);
+      if(gap<best) {best=gap;this.intercept={x,z};}
+      if(gap<=0) break;
+    }
+    if(best===Infinity) this.intercept=this.landing;
+    const short=this.serving?0:clamp((7-this.landing.x)/3,0,1);
+    this.missChance=Math.min(.9,.015+.012*this.rally+width*(.99-.88*skill+(.4-.32*skill)*short));
   }
   get pointLabel() {
     const [a,b]=this.score;
@@ -149,33 +177,37 @@ export class Tennis {
     user.x=clamp(user.x+forward*speed,-13.25,-1.3);
     user.z=clamp(user.z+right*speed,-5.8,5.8);
     user.run=forward||right?user.run+STEP*13:0;
-    const tracking=this.hitter===0 && this.reaction<0;
-    const destination=tracking?this.landing.z:0;
-    const depth=tracking && this.stroke!=='serve'
-      ? clamp(this.landing.x+1.6,4,11.7) : this.hitter===1 && cpu.x<7 ? 4.2 : 10.8;
+    const goal=this.hitter===0 ? (this.reaction<0?this.intercept:cpu) : {x:10.8,z:0};
+    const depth=goal.x,destination=goal.z;
     const travel=Math.hypot(depth-cpu.x,destination-cpu.z);
-    const speedCPU=STEP*(this.opponent ? 2+this.opponent.skill*2.4 : 3.45);
+    const speedCPU=STEP*runSpeed(this.opponent?.skill??.65);
     const fraction=Math.min(1,speedCPU/Math.max(.001,travel));
     cpu.x=stepToward(cpu.x,depth,Math.abs(depth-cpu.x)*fraction);
     cpu.z=stepToward(cpu.z,destination,Math.abs(destination-cpu.z)*fraction);
     cpu.run=travel<.02?0:cpu.run+STEP*11;
-    const oldX=p.x;
-    p.x+=p.vx*STEP; p.z+=p.vz*STEP;
-    p.y+=p.vy*STEP-G*STEP*STEP/2; p.vy-=G*STEP;
-    if(oldX*p.x<=0 && Math.abs(p.z)<6.4 && p.y-R<.914+.156*(p.z/6.399)**2) {
+    const ground=height(p,STEP)<=R;
+    const dt=ground?clamp((p.vy+Math.sqrt(p.vy*p.vy+2*G*(p.y-R)))/G,0,STEP):STEP;
+    const net=-p.x/p.vx,z=p.z+p.vz*net;
+    if(net>=0 && net<=dt && Math.abs(z)<6.4 && height(p,net)-R<.914+.156*(z/6.399)**2) {
       this.fault('File');return;
     }
-    if(p.y<=R) {
+    p.x+=p.vx*dt; p.z+=p.vz*dt;
+    p.y=height(p,dt); p.vy-=G*dt;
+    if(ground) {
       if(this.bounces) {this.point(this.hitter,'İkinci sekme');return;}
       const dir=this.hitter?-1:1;
-      if(p.x*dir<=0 || Math.abs(p.x)>(this.serving?6.4:11.885) || Math.abs(p.z)>4.115 ||
-        (this.serving && p.z*this.side*dir>0)) {
+      const eps=1e-9;
+      if(p.x*dir<=0 || Math.abs(p.x)>(this.serving?6.4:11.885)+eps || Math.abs(p.z)>4.115+eps ||
+        (this.serving && p.z*this.side*dir>eps)) {
         this.fault('Dışarı');return;
       }
       this.bounces++;
       this.serving=false;
       const {bounce,pace}=strokes[this.stroke];
       p.y=R;p.vy*=-bounce;p.vx*=pace;p.vz*=pace;
+      const rest=STEP-dt;
+      p.x+=p.vx*rest;p.z+=p.vz*rest;
+      p.y=height(p,rest);p.vy-=G*rest;
       sound('bounce');
     }
     const receiver=1-this.hitter;
@@ -183,8 +215,8 @@ export class Tennis {
     const gap=(p.x-a.x)*(receiver?-1:1);
     if(!this.serving && p.x*a.x>0 && gap>=-.45 && gap<1.22 && p.y<2.22 && p.y>.14 && Math.abs(p.z-a.z)<1.55) {
       if(receiver===0 && this.swingTime>0) this.hit(0,false,sound);
-      else if(receiver===1 && gap<.74 && !this.miss) {
-        if(this.random()<Math.min(.36,.035+this.rally*.022)) this.miss=true;
+      else if(receiver===1 && this.bounces && gap<.74 && !this.miss) {
+        if(this.random()<this.missChance) this.miss=true;
         else this.hit(1,false,sound);
       }
     }

@@ -56,7 +56,66 @@ export function legal(state) {
   return choices.filter(m=>m.die===high);
 }
 
+// A direct shot succeeds if either die matches one of the attacking distances.
+function exposure(points,i,bar) {
+  let shots=0;
+  if(bar) shots=Number(i>=18);
+  else for(let j=i+1;j<=i+6 && j<24;j++) if(points[j]>0) shots++;
+  return 1-(1-shots/6)**2;
+}
+
+function rating({points,bar,off,turn},risk) {
+  if(!turn) {
+    points=points.slice().reverse().map(p=>-p);
+    bar=[bar[1],bar[0]];
+    off=[off[1],off[0]];
+  }
+  if(off[1]===15) return 10000;
+  let pips=25*(bar[0]-bar[1]), doors=0,home=0,open=0,run=0;
+  let last=bar[0]?24:-1;
+  for(let i=23;i>=0;i--) {
+    const p=points[i];
+    pips+=p>0?p*(i+1):p*(24-i);
+    if(p>0 && last<0) last=i;
+    if(p===-1) open+=(i+5)*exposure(points,i,bar[0]);
+    if(p<=-2 && i<=last) {
+      doors+=3+2*run++;
+      if(i>=18) home++;
+    } else run=0;
+  }
+  const mars=(!off[0]?off[1]:0)-(!off[1]?off[0]:0);
+  return pips+doors+home*(2+bar[0]*3)+8*(bar[0]-bar[1])
+    +3*off[1]+mars-open*(1.45-risk);
+}
+
+function plan(state) {
+  const {skill=.65,risk=.5}=state.opponent??{};
+  const seen=new Set(), path=[];
+  let best=[],score=-Infinity;
+  function visit(s,moves) {
+    if(!moves.length) {
+      if(path.length<best.length) return;
+      const value=rating(s,risk)+Math.random()*160*Math.max(0,.85-skill);
+      if(path.length>best.length || value>score) {best=path.slice();score=value;}
+      return;
+    }
+    for(const move of moves) {
+      const next=applyMove(s,move);
+      const key=String.fromCharCode(...next.points,...next.bar,...next.dice);
+      if(seen.has(key)) continue;
+      seen.add(key);
+      path.push(move);
+      visit(next,next.dice.length?candidates(next):[]);
+      path.pop();
+    }
+  }
+  // legal enforces the higher die. Keeping only longest paths handles forced continuations.
+  visit(state,legal(state));
+  return best;
+}
+
 export class Tavla {
+  #moves=[];
   constructor() {
     this.points=Array(24).fill(0);
     for(const [i,[n,c]] of Object.entries(TAVLA_START)) this.points[i]=c?-n:n;
@@ -92,11 +151,9 @@ export class Tavla {
     } else if(!this.dice.length) this.turn=1-this.turn;
   }
   bot() {
-    if(!this.dice.length) return this.roll();
-    const risk=this.opponent?.risk??.5;
-    const rating=m=>(m.to===OFF?12:this.points[m.to]===1?5+10*risk:this.points[m.to]===-1?8-6*risk:0)
-      +(this.points[m.from]===-1?3:this.points[m.from]===-2?-3:0)+m.die*.2+Math.random();
-    const options=legal(this).map(move=>({move,value:rating(move)}));
-    this.play(options.sort((a,b)=>b.value-a.value)[0]?.move);
+    if(this.done) return;
+    if(!this.dice.length) {this.#moves=[];return this.roll();}
+    if(!this.#moves.length) this.#moves=plan(this);
+    this.play(this.#moves.shift());
   }
 }

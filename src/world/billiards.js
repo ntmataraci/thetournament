@@ -43,8 +43,8 @@ export function buildBilliards(b) {
   });
 }
 
-export function createBilliards(scene, camera, addIndoor, wallet) {
-  const pool=createMatchPool(wallet);
+export function createBilliards(scene, camera, addIndoor, wallet, saves) {
+  const pool=createMatchPool(wallet,saves,'carom');
   let entry,guest;
   function enter(opponent) {
     const next=pool.enter('carom',opponent,()=>new CaromMatch(opponent??{name:'Rakip',skill:.65}));
@@ -190,7 +190,7 @@ export function createBilliards(scene, camera, addIndoor, wallet) {
   }
   update(0);
   return {
-    get active() { return active; },
+    get active() { return active; }, refund: pool.refund,
     near: p => Math.abs(p.y)<.45 && Math.hypot(Math.max(0,Math.abs(p.x-X)-1.57),Math.max(0,Math.abs(p.z-Z)-.86)) < 1.2,
     enter, hint:()=>pool.hint('carom'),
     aim(dx) { if (allowed() && !game.moving) angle += dx*.003; },

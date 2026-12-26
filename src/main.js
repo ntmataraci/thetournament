@@ -20,6 +20,7 @@ import { createHotel } from './world/hotel.js';
 import { createSalon } from './games/salon.js';
 import { createNpcs } from './world/npcs.js';
 import { createWallet } from './core/wallet.js';
+import { createSaves } from './core/saves.js';
 import { createCashier } from './games/cashier.js';
 import { createLeague } from './games/league.js';
 import { GUESTS } from './world/guests.js';
@@ -109,8 +110,10 @@ const water = createWater(scene, { quality: 'high' });
 const sky = createSky(scene, renderer);
 const player = new Player(camera, physics);
 const audio = createAudio();
-const wallet = createWallet();
-const sports = createSports(scene,camera,audio,wallet);
+const wallet = createWallet(), saves = createSaves();
+addEventListener('pagehide', () => saves.save());
+document.addEventListener('visibilitychange', () => { if (document.hidden) saves.save(); });
+const sports = createSports(scene,camera,audio,wallet,saves);
 function leaveSport() {
   invites.finish();
   sports.exit();
@@ -118,7 +121,7 @@ function leaveSport() {
   player.apply(0);
 }
 const npcs = createNpcs(scene, physics, addIndoor, doors);
-const billiards = createBilliards(scene, camera, addIndoor, wallet);
+const billiards = createBilliards(scene, camera, addIndoor, wallet, saves);
 function leaveTable() {
   invites.finish();
   billiards.exit();
@@ -196,16 +199,17 @@ const setPlaying = v => {
 };
 
 const leisure = createLeisure(scene,player,b.seats,npcs);
-const salon = createSalon(tables, () => { invites.finish(); player.keys.clear(); lock(); }, audio, wallet);
-const cashier = createCashier(wallet, audio, () => { player.keys.clear(); lock(); }, () => { clock.reset(); league.reset(); });
+const salon = createSalon(tables, () => { invites.finish(); player.keys.clear(); lock(); }, audio, wallet, saves);
+const cashier = createCashier(wallet, audio, () => { player.keys.clear(); lock(); }, () => { clock.reset(); league.reset(); saves.reset(); });
 const league = createLeague({ scene, patch: addIndoor, wallet, clock, guests: GUESTS,
   onFinish() { // pazartesi 07:00: açık ne varsa kapanır, sonuç ekranı gelir
     clock.normal(); if (salon.active) salon.leave(); if (cashier.active) cashier.leave(); if (guestbook.active) guestbook.key('Escape');
     setPlaying(false); if (locked()) document.exitPointerLock();
+    for (const g of [salon, sports, billiards]) g.refund(); // süren maçların parası geri döner
   },
   onContinue() { setPlaying(true); lock(); },
-  onNew() { wallet.reset(); clock.reset(); league.reset(); location.reload(); } });
-const invites = createInvites(npcs,player,tables,billiards,sports,salon,clock);
+  onNew() { wallet.reset(); clock.reset(); league.reset(); saves.reset(); location.reload(); } });
+const invites = createInvites(npcs,player,tables,billiards,sports,salon,clock,league.canPay);
 const guestbook = createGuestbook(npcs, player, physics, () => lock(), invites);
 const lock = async () => { if (salon.active || cashier.active || guestbook.active) return; try { await canvas.requestPointerLock(); } catch { /* fare kilidi yoksa sürükleyerek bakılır */ } };
 // Tarayıcı Esc'ten sonra ~1,3 sn fareyi kilitlemez: oyun yine başlar, kilit az sonra tekrar denenir
@@ -267,7 +271,7 @@ addEventListener('keydown', e => {
     const sport = sports.nearby(player.pos);
     if (sport) {
       player.keys.clear(); player.vel.set(0,0,0);
-      sports.enter(sport);
+      if (sports.enter(sport)) clock.normal();
       return;
     }
   }
@@ -290,7 +294,7 @@ addEventListener('keydown', e => {
   }
   if (e.code === 'KeyE' && atTable()) {
     player.keys.clear();
-    billiards.enter();
+    if (billiards.enter()) clock.normal();
     return;
   }
   if (e.code === 'KeyE' && !player.fly && cashier.near(player.pos)) {
@@ -358,12 +362,12 @@ function updateDoors(dt) {
 let last = performance.now(), el = 0, fr = 0, ft = 0, where = '';
 function frame(dt) {
   if (playing) { clock.advance(dt); league.update(); }
-  if (salon.active) {leisure.update(0,false);return;}
+  if (salon.active) { leisure.update(0,false); npcs.update(dt, player.pos, clock, null); return; } // masadayken de otel yaşar
   if (pending) { pending = false; resize(); } // tuval temizlenir, hemen ardından aynı karede çizilir
   el += dt; if (playing && !sports.active && !billiards.active && !cashier.active && !guestbook.active) player.update(dt);
   if (playing && sports.active) sports.update(dt, player.keys);
   else if (playing) billiards.update(dt, player.keys);
-  npcs.update(dt, player.pos, clock, sports.active ? player.pos : null); updateDoors(dt); applyTime(); updateLamps(); moveSun(); meals.update(clock.meal, camera.position); for (const c of culled) c.o.visible = c.c.distanceToSquared(camera.position) < c.d * c.d;
+  npcs.update(playing ? dt : 0, player.pos, clock, sports.active ? player.pos : null); updateDoors(dt); applyTime(); updateLamps(); moveSun(); meals.update(clock.meal, camera.position); for (const c of culled) c.o.visible = c.c.distanceToSquared(camera.position) < c.d * c.d;
   leisure.update(dt,playing && !cashier.active && !guestbook.active && !sports.active && !billiards.active);
   water.update(dt, el, player); updateGarden(el); sky.update(el);
   $('look').style.display = playing && !billiards.active && !cashier.active && !locked() ? 'block' : 'none';

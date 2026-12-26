@@ -82,8 +82,8 @@ function athlete(parent,index) {
   };
 }
 
-export function createSports(scene,camera,audio,wallet) {
-  const pool=createMatchPool(wallet);
+export function createSports(scene,camera,audio,wallet,saves) {
+  const pool=createMatchPool(wallet,saves,'sports');
   let golf, tennis, match, opponent, entry;
   const course=group(scene),court=group(scene,courtCenter[0],.03,courtCenter[1]);
   const resting=holes.map(([x,z],i)=>sphere(scene,.027,0xffffff,x+(i<3?1:-1)*teeX[i],.071,z+(i<3?1:-1)*2.72));
@@ -118,6 +118,7 @@ export function createSports(scene,camera,audio,wallet) {
     entry=next;
     match=isGolf?entry.game:null;
     golf=match?.active;
+    if(golf) golf.charge=null;
     tennis=isGolf?null:entry.game;
     opponent=guest??match?.opponent;
     if(tennis) tennis.opponent=guest;
@@ -230,7 +231,7 @@ export function createSports(scene,camera,audio,wallet) {
     if(!entry.bet.active) note.textContent+=' · '+(wallet.cash>=STAKE?'R rövanş · '+price:insufficient);
   }
   return {
-    get active(){return !!mode;},nearby,enter,exit,update,hint:pool.hint,
+    get active(){return !!mode;},nearby,enter,exit,update,hint:pool.hint,refund:pool.refund,
     get tennisActive(){return court.visible;},
     aim(dx,dy=0){
       if(course.visible && !match?.turn) golf.aim(dx*.003);

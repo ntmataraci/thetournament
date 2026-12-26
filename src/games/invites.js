@@ -14,7 +14,7 @@ function distance(p,v) {
   if(Math.abs(p.y)>.7) return Infinity;
   return Math.hypot(Math.max(0,Math.abs(p.x-v.x)-(v.w??0)),Math.max(0,Math.abs(p.z-v.z)-(v.h??0)));
 }
-export function createInvites(npcs,player,tables,billiards,sports,salon,clock) {
+export function createInvites(npcs,player,tables,billiards,sports,salon,clock,canPay=()=>true) {
   let playing=null;
   function near() {
     if(player.fly) return;
@@ -46,7 +46,7 @@ export function createInvites(npcs,player,tables,billiards,sports,salon,clock) {
   function candidates(v) {
     if(!v) return [];
     return npcs.list.filter(n=>{
-      if(!n.room || !n.root.visible || n.asleep || n.swim || n.act==='room' || n.act==='sleep') return false;
+      if(!n.room || !n.root.visible || n.asleep || n.swim || n.act==='room' || n.act==='sleep' || !canPay(n.id)) return false;
       return inArea(n.root.position,v);
     }).sort((a,b)=>distance(a.root.position,v)-distance(b.root.position,v));
   }

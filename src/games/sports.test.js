@@ -126,3 +126,63 @@ test('aim sets both landing coordinates and a short ball draws the opponent in',
   assert.equal(right.validAim,false);
   assert.equal(right.landing.z,3);
 });
+
+test('tennis judges the lines and net at contact',()=>{
+  for(const side of [1,-1]) for(const z of [0,4.10,4.115,4.116]) {
+    const t=new Tennis(()=>.5);
+    t.score[0]=side<0?1:0;t.prepare();
+    t.target=-side*z;
+    const valid=t.validAim;
+    t.press();t.update(1.71);
+    assert.equal(t.second,!valid);
+    assert.equal(t.bounces,valid?1:0);
+  }
+  for(const vy of [-2,2]) {
+    const t=new Tennis(()=>.5);
+    t.hit(0,true,()=>{});
+    t.ball={x:-.01,y:.948-vy*.003,z:0,vx:10,vy,vz:0};
+    t.update(1/180);
+    assert.equal(t.second,vy>0);
+  }
+});
+
+function seeded(seed) {
+  return ()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+}
+test('tennis return rates depend on placement and skill',()=>{
+  for(const [skill,corner,cross] of [[.45,.35,.25],[.88,.75,.65]]) {
+    for(const [serve,z,expected] of [[true,4.08,corner],[false,3.5,cross],[false,0,.97]]) {
+      const random=seeded(1123),n=500;
+      let returns=0;
+      for(let i=0;i<n;i++) {
+        const t=new Tennis(random);
+        t.opponent={skill};
+        if(serve) {
+          t.score[0]=i%2;t.prepare();
+          t.target=-t.side*z;t.press();
+        } else {
+          t.ball={x:-11.35,y:1,z:1.7};
+          t.target=z;t.depth=4;t.hit(0,false,()=>{});
+        }
+        t.update(serve?2.55:2);
+        if(t.hitter===1) returns++;
+      }
+      assert.ok(Math.abs(returns/n-expected)<.08,`skill ${skill}, z ${z}: ${returns}/${n}`);
+    }
+  }
+});
+
+test('skilled tennis opponents aim away from the player',()=>{
+  for(const skill of [.45,.88]) {
+    const t=new Tennis(seeded(42));
+    t.opponent={skill};
+    let away=0;
+    for(let i=0;i<500;i++) {
+      t.players[0].z=i%2?3:-3;
+      t.ball={x:10,y:1,z:0};
+      t.hit(1,false,()=>{});
+      if(t.landing.z*t.players[0].z<0) away++;
+    }
+    assert.ok(skill===.45?Math.abs(away-250)<35:away>425);
+  }
+});

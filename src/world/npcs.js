@@ -44,7 +44,7 @@ export function createNpcs(scene, physics, patch, doors = []) {
   const blobGeo = new THREE.PlaneGeometry(.95, .95).rotateX(-Math.PI / 2);
 
   const assets=new Map();
-  const ready = Promise.all(NPCS.map(async def => {
+  const ready = Promise.allSettled(NPCS.map(async def => {
     if(!assets.has(def.url)) assets.set(def.url,loader.loadAsync(def.url));
     const { scene: source, animations } = await assets.get(def.url);
     const body=clone(source);
@@ -68,7 +68,7 @@ export function createNpcs(scene, physics, patch, doors = []) {
       act: null, spots: [], at: 0, dir: 1, wait: 0, route: null, floor: def.y, held: 0, there: false, swim: false, narrow: def.id in SHARED };
     n.posed = Object.values(n.bones); for (const b of n.posed) b.userData.q = b.quaternion.clone();
     n.plan = timeline(def, n.speed); list.push(n);
-  })).then(() => { loaded = true; }).catch(e => console.error('NPC yüklenemedi:', e));
+  })).then(all => { all.forEach((r, i) => { if (r.status === 'rejected') console.error('NPC yüklenemedi:', NPCS[i].id, r.reason); }); loaded = true; });
 
   const nav = new Nav(physics, doors), rally = createRally(scene);
   let loaded = false, last = null, clockT = 0;
@@ -97,6 +97,20 @@ export function createNpcs(scene, physics, patch, doors = []) {
     if (!path) { console.warn('NPC yol bulamadı:', n.id, n.act); snap(n, n.act); return; }
     path.push([s.x, s.z]); n.route = path; n.pause = 0; n.there = false; n.pose = null; n.held = 0;
     let len = 0, a = [p.x, p.z]; for (const b of path) { len += Math.hypot(b[0] - a[0], b[1] - a[1]); a = b; } n.pace = len > 12 ? PACE : 1;
+  }
+  // Karşılaşanlar birbirinden uzağa, tam karşı karşıyaysa sağa kayar (yalnız gövde kayar, rota bozulmaz); aynı yöne giden arkadaki yavaşlar
+  function meet(n) {
+    const p = n.root.position, yaw = n.root.rotation.y; let side = 0, slow = 1;
+    if (n.route && !n.swim) for (const o of list) {
+      if (o === n || o.swim || !o.root.visible || Math.abs(o.floor - n.floor) > .8) continue;
+      const q = o.root.position, dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz); if (d > 1.8) continue;
+      const away = dz * Math.sin(yaw) - dx * Math.cos(yaw) > .05 ? -1 : 1; // + sağ, - sol
+      if (!o.route) { if (dx * Math.sin(yaw) + dz * Math.cos(yaw) > -.4) side = .45 * away; continue; }
+      const turn = Math.abs(angle(o.root.rotation.y - yaw)); if (turn > 2.1) { side ||= .3 * away; continue; }
+      const ahead = dx * Math.sin(yaw) + dz * Math.cos(yaw), later = list.indexOf(n) > list.indexOf(o); // yol verecek olan: arkadaki; yan yana ya da çaprazda listede sonraki
+      if (d < 1.1 && (turn < 1 && Math.abs(ahead) > .15 ? ahead > 0 : later)) { slow = .25; side ||= .35 * away; }
+    }
+    n.slow = slow; return side;
   }
   function useDoors(dt) {
     for (const d of doors) {
@@ -135,11 +149,12 @@ export function createNpcs(scene, physics, patch, doors = []) {
       if (jump || !n.act) snap(n, act);
       else if (act !== n.act && !n.talking && paths) { paths--; n.act = act; n.spots = spotsFor(n.def, act); n.dir = 1; leave(n, 0); }
       n.root.visible = dist < SEE && !(court && Math.hypot(court.x - p.x, court.z - p.z) < 25 && (n.act === 'golf' || n.act === 'tennis'));
+      n.side = (n.side ?? 0) + (meet(n) - (n.side ?? 0)) * (1 - Math.exp(-sim * 5));
       let go = false, face = n.root.rotation.y, s = n.spots[n.at];
       if (n.talking) { if (!s.fix || !n.there) face = Math.atan2(dx, dz); }
       else if (n.pause > 0) n.pause -= sim;
       else if (n.route) {
-        let left = n.speed * n.pace * (n.swim ? .7 : 1) * (sim > dt || n.swim ? 1 : n.k) * sim, [tx, tz] = n.route[0], ex = tx - p.x, ez = tz - p.z;
+        let left = n.speed * n.pace * n.slow * (n.swim ? .7 : 1) * (sim > dt || n.swim ? 1 : n.k) * sim, [tx, tz] = n.route[0], ex = tx - p.x, ez = tz - p.z;
         const stop = dist < 1.05 && dx * ex + dz * ez > 0 && n.held < 4; // önünde oyuncu varsa biraz bekler, sonra geçer
         n.held = stop ? n.held + dt : dist > 1.4 ? 0 : n.held;
         if (Math.hypot(ex, ez) > .02) face = Math.atan2(ex, ez);
@@ -175,6 +190,7 @@ export function createNpcs(scene, physics, patch, doors = []) {
         n.walk.timeScale = n.pace ?? 1; n.walk.setEffectiveWeight(n.k); n.idle.setEffectiveWeight(1 - n.k); for (const b of n.posed) b.quaternion.copy(b.userData.q); n.mixer.update(sim > dt ? dt * 2 : dt); for (const b of n.posed) b.userData.q.copy(b.quaternion); // mikser değişmeyen kemiği yeniden yazmaz
         n.body.position.set(0, 0, 0); n.body.rotation.set(0, 0, 0);
         if (n.shown) POSES[n.shown](n, n.w * n.w * (3 - 2 * n.w), n.t);
+        if (Math.abs(n.side) > .001) n.body.position.x -= n.side; n.blob.position.x = -n.side;
       }
       props(scene, n, n.shown);
     }

@@ -9,11 +9,15 @@ function rng(seed) { let a = seed >>> 0; return () => { a = a + 0x6D2B79F5 | 0; 
 const five = n => Math.round(n / 5) * 5;
 
 // Aynı tohum ve aynı saat her zaman aynı sonucu verir; kayıt için tohum yeter.
-export function createField(guests, seed) {
+// deals: oyuncunun misafirlerle maçları, [misafir, dakika, misafirin kazancı]; zaman sırasında.
+export function createField(guests, seed, deals = []) {
   const base = rng(seed), skill = guests.map(() => base());
-  let done = START, money, share;
-  const restart = () => { done = START; money = guests.map(() => START_CASH); share = guests.map((_, i) => .2 + .4 * rng(seed + i)()); };
+  let done = START, dealt = 0, money, share;
+  const restart = () => { done = START; dealt = 0; money = guests.map(() => START_CASH); share = guests.map((_, i) => .2 + .4 * rng(seed + i)()); };
   restart();
+  function settle(until) {
+    for (; dealt < deals.length && deals[dealt][1] <= until; dealt++) { const i = guests.findIndex(g => g.id === deals[dealt][0]); if (i >= 0) money[i] = Math.max(0, money[i] + deals[dealt][2]); }
+  }
   function round(at) { // rastgele eşleşme; kaybeden kazanana öder, tek kalan kasaya karşı oynar
     const r = rng(seed ^ Math.imul(at, 2654435761)), order = guests.map((_, i) => i);
     for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
@@ -26,7 +30,8 @@ export function createField(guests, seed) {
   }
   return minutes => {
     const now = Math.min(minutes, END); if (now < done) restart();
-    for (let t = (Math.floor(done / 60) + 1) * 60; t <= now; t += 60) { const h = t / 60 % 24; if (h >= FIRST && h <= LAST) round(t); done = t; }
+    for (let t = (Math.floor(done / 60) + 1) * 60; t <= now; t += 60) { settle(t); const h = t / 60 % 24; if (h >= FIRST && h <= LAST) round(t); done = t; }
+    settle(now);
     return guests.map((g, i) => { const chips = five(money[i] * share[i]); return { id: g.id, name: g.name, cash: money[i] - chips, chips, total: money[i] }; });
   };
 }
