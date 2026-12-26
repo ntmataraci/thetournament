@@ -48,8 +48,10 @@ export function createFeelings({ npcs, player, audio, saves, clock, renderer, sc
       if (hold > 0) hold -= dt; const n = seated ? find(seated) : hold > 0 ? model : null; pic.hidden = !n; if (!n) return;
       if ((wait -= dt) <= 0) { wait = 1 / 20; draw(n); }
     },
+    // Bora'nın gün sayısı hafta ilerledikçe artar
+    date(text) { const d = Math.min(6, Math.floor(clock.minutes / 1440)); return text.replace('on dokuzuncu', ['on dokuzuncu', 'yirminci', 'yirmi birinci', 'yirmi ikinci', 'yirmi üçüncü', 'yirmi dördüncü', 'yirmi beşinci'][d]).replace('On dokuz gün', ['On dokuz', 'Yirmi', 'Yirmi bir', 'Yirmi iki', 'Yirmi üç', 'Yirmi dört', 'Yirmi beş'][d] + ' gün'); },
     feel(n) { // "Nasılsın?"
-      const c = CHARACTERS[n.id], m = memory.of(n.id), night = clock.hour >= 20 || clock.hour < 5, t = c.feel[night ? 1 : 0];
+      const c = CHARACTERS[n.id], m = memory.of(n.id), night = clock.hour >= 20 || clock.hour < 5, t = this.date(c.feel[night ? 1 : 0]);
       return m.last > 0 ? 'Seni yendiğimden beri keyfim yerinde. ' + t : m.last < 0 ? 'Son maçımızı hâlâ düşünüyorum. ' + t : t;
     },
   };

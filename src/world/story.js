@@ -6,7 +6,7 @@ import './story.css';
 
 const { min, max, sin, PI } = Math, soft = (a, b, v) => { const t = min(1, max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 // Oyunun hikâyesi: ilk gün 10:00 açılış konuşması, yedinci gün 21:00 bodrum
-export function createStory({ renderer, npcs, player, clock, audio, saves, feelings, league, friends, look, close, resume }) {
+export function createStory({ renderer, npcs, player, clock, audio, saves, feelings, league, friends, look, close, resume, farewell }) {
   const old = saves.part('hikaye', () => seen ? ['acilis'] : []); let seen = Array.isArray(old) && old.includes('acilis') || clock.minutes > GATHER + 1; // eski kayıtlar açılışı kaçırmış sayılır
   clock.gate = m => gate(m, seen, league().done);
   const root = document.createElement('section'); root.id = 'story'; root.hidden = true; root.innerHTML = '<div class="bar"></div><div class="bar low"></div><div class="dark"></div><div class="line" role="status"><small></small><p></p></div><div class="end">The End</div><div class="skip">Boşluk · geç</div>'; document.body.append(root);
@@ -44,10 +44,10 @@ export function createStory({ renderer, npcs, player, clock, audio, saves, feeli
       set = createBasement(people, npcActor(npcs.list.find(n => n.id === 'lobi')), npcs.list.filter(n => !n.room && n.id !== 'lobi').map(npcActor), win.id, suit);
       for (const n of npcs.list) n.wear(n.suited);
     } catch (e) { console.error('Final sahnesi hazırlanamadı:', e); over(); return; }
-    set.winner = win.id === 'player' ? 'Sen' : name(win.id); set.me = win.id === 'player';
+    set.dear = farewell?.(win.id); set.winner = win.id === 'player' ? 'Sen' : name(win.id); set.me = win.id === 'player';
   }
   function over() { const f = finish; finish = null; voice?.stop(); voice = null; set?.dispose(); set = null; hide(); f?.(); }
-  const LINES = [[13, 'Mert Aras', 'Ne oluyor? Kim bağladı beni? Çözün şunu!'], [16.4, 'Nil Aydın', 'Etrafına bak… Biz ilk değiliz.'], [19.4], [27, 'Derya', null], [31.2], [33.4, '', '(Kazanana bir garson kıyafeti giydirilir.)'], [37, 'Derya', CONGRATS], [42], [43.2, 'Derya', REST], [48]], FIN = 55;
+  const LINES = [[13, 'Mert Aras', 'Ne oluyor? Kim bağladı beni? Çözün şunu!'], [16.4, 'Nil Aydın', 'Etrafına bak… Biz ilk değiliz.'], [19.4], [22.8, '*'], [26.4], [27, 'Derya', null], [31.2], [33.4, '', '(Kazanana bir garson kıyafeti giydirilir.)'], [37, 'Derya', CONGRATS], [42], [43.2, 'Derya', REST], [48]], FIN = 55;
   function final(dt) {
     t += dt; if (!set && t > 6.2) t = 6.2; // yükleme sürüyorsa karanlıkta bekler
     for (let i = 0; i < 6; i++) once('h' + i, .4 + i * (1.1 - i * .06), () => voice?.heart());
@@ -55,7 +55,7 @@ export function createStory({ renderer, npcs, player, clock, audio, saves, feeli
     if (!set) { dark.style.opacity = 1; return true; }
     once('drone', 6.3, () => voice?.drone(46)); once('door', 20, () => voice?.creak()); for (let i = 0; i < 9; i++) once('s' + i, 21.6 + i * .52, () => voice?.step()); once('hit', 43.1, () => voice?.tone('sawtooth', 70, 33, 4, .4, 260)); once('off', 49.2, () => voice?.tone('square', 900, 120, .06, .2, 3000));
     const blink = t < 12 ? 1 - .75 * soft(7.5, 8.2, t) * (1 - soft(8.6, 9.1, t)) - soft(9.6, 11.4, t) : 0, dress = soft(32, 33, t) * (1 - soft(35.6, 36.6, t)); dark.style.opacity = t > 49.2 ? 1 : max(blink, dress); once('crown', 33.5, () => set.crown());
-    let c = [0]; for (const k of LINES) if (t >= k[0]) c = k; const text = c[2] === null ? winnerLine(set.winner, set.me) : c[2] ?? ''; if (words.textContent !== text) line(c[1] ?? '', text); end.style.opacity = soft(50.4, 52, t) * (1 - soft(FIN - .7, FIN, t)); skip.hidden = t > 49;
+    let c = [0]; for (const k of LINES) if (t >= k[0]) c = k; if (c[1] === '*') c = [0, ...(set.dear ?? [])]; const text = c[2] === null ? winnerLine(set.winner, set.me) : c[2] ?? ''; if (words.textContent !== text) line(c[1] ?? '', text); end.style.opacity = soft(50.4, 52, t) * (1 - soft(FIN - .7, FIN, t)); skip.hidden = t > 49;
     set.update(dt, t, { open: soft(20, 21.6, t), walk: soft(0, 1, (t - 21.4) / 5.2), wake: soft(11, 15, t), turnTo: soft(42, 44.4, t), dim: 1, crew: t > 33.5 });
     const { cam, eye } = set, w = innerWidth / innerHeight; if (cam.aspect !== w) { cam.aspect = w; cam.updateProjectionMatrix(); } const free = 1 - soft(26, 28, t); cam.rotation.order = 'YXZ'; cam.position.set(eye.x + .012 * sin(t * 1.7), eye.y - .14 * (1 - soft(9, 12, t)) + .01 * sin(t * 1.2), eye.z);
     cam.rotation.set(-.62 * (1 - soft(9.4, 12, t)) - .02 - my * .45 * (.35 + .65 * free), -mx * (.35 + 1.05 * free) + .012 * sin(t * 14) * soft(12, 13, t) * free, .1 * (1 - soft(9.4, 12.4, t))); const zoom = 1 + .55 * soft(36, 47, t) + .25 * soft(26, 30, t); if (Math.abs(cam.zoom - zoom) > .001) { cam.zoom = zoom; cam.updateProjectionMatrix(); }

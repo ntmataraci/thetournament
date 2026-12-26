@@ -7,7 +7,7 @@ import { CHARACTERS } from './characters.js';
 import { fullName } from './feelings.js';
 import { LAYERS } from './memory.js';
 
-export function createGuestbook(npcs,player,physics,onExit,invites,feelings,clock,omens) {
+export function createGuestbook(npcs,player,physics,onExit,invites,feelings,clock,omens,rumors) {
   const memory=feelings.memory;
   const known=id=>memory.of(id).heard>=2;
   const record=id=>{const m=memory.of(id);return m.won+m.lost?`Aranızdaki maçlar: sen ${m.lost}, o ${m.won}`:'Henüz oynamadınız';};
@@ -94,7 +94,7 @@ export function createGuestbook(npcs,player,physics,onExit,invites,feelings,cloc
     } else {
       view.innerHTML=`<article><header><h2>Misafir rehberi</h2><button data-close>N · Kapat</button></header>
         <p>Bir misafire yaklaş ve ona bakarak Q tuşuna bas. Konuştukça ve birlikte oynadıkça yakınlaşır, sana daha çok şey anlatırlar.</p>
-        <div class="roster">${GUESTS.map(g=>`<details style="--accent:${g.colors[0]}">
+        <div class="roster">${clock.hour>=3&&clock.hour<4?'<details style="--accent:#5a1410"><summary><small>000</small><strong>—</strong><span>Dolu</span><em>Aşağıda</em></summary><p>16 kişi</p></details>':''}${GUESTS.map(g=>`<details style="--accent:${g.colors[0]}">
           <summary><small>${g.room}</small><strong>${g.name}</strong><span>${doing(g)}</span><em>${g.favorite}</em></summary>
           <p>${g.style} · ${g.interests}<br>${g.voice}<br>${hearts(g.id)} · ${record(g.id)}${known(g.id)?'<br><b>'+CHARACTERS[g.id].secret+'</b>':''}</p>
         </details>`).join('')}</div></article>`;
@@ -106,12 +106,12 @@ export function createGuestbook(npcs,player,physics,onExit,invites,feelings,cloc
     const c=CHARACTERS[current.id], id=current.id, answers=view.querySelector('.answers');
     answers.replaceChildren();
     let text=(current.lines??c.lines)[i];
-    if(i===3) text=feelings.feel(current);
+    if(i===3) text=rumors.feel(id)||feelings.feel(current);
     if(i===4) {
       const open=memory.unlocked(id);
       if(layer+1>=c.story.length && layer>=0) layer=-1; // hepsi anlatıldı, baştan
       if(layer+1<open) {
-        text=c.story[++layer];
+        text=feelings.date(c.story[++layer]);
         memory.hear(id,layer+1);
         if(layer===1 && memory.of(id).answer<0) c.choice.forEach(([label],j)=>{
           const b=document.createElement('button');
@@ -126,6 +126,8 @@ export function createGuestbook(npcs,player,physics,onExit,invites,feelings,cloc
       }
     }
     view.querySelector('p').textContent=text;
+    const answering=!!answers.childElementCount; // 8 ve 9 o sırada dertleşmenin cevabıdır
+    for(const b of view.querySelectorAll('[data-omen]')) b.hidden=answering;
     status();
     for(const button of view.querySelectorAll('[data-topic]'))
       button.setAttribute('aria-pressed',Number(button.dataset.topic)===i);
@@ -140,6 +142,7 @@ export function createGuestbook(npcs,player,physics,onExit,invites,feelings,cloc
     if(!view.querySelector('[data-answer="'+j+'"]')) return;
     memory.answer(current.id,j);
     view.querySelector('.answers').replaceChildren();
+    for(const b of view.querySelectorAll('[data-omen]')) b.hidden=false;
     view.querySelector('p').textContent=CHARACTERS[current.id].choice[j][1];
     status();
   }

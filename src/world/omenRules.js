@@ -23,10 +23,10 @@ export const RATTLE = ['Kilitli. Demir buz gibi.', 'Kilitli. Anahtar deliğinden
 // Yakınlaştığın çalışanın ağzından kaçanlar: ilki 4. günden, ikincisi 6. günden sonra
 export const SLIPS = {
   lobi: ['Kazanana bir kâğıt imzalatıyorlar. Ben okumadan imzalamıştım. …Pardon, dalmışım. Bir isteğiniz mi vardı?', 'Pazar akşamına taksi isteyen çok olur. Hiç çağırmadım. Hiç gerek kalmadı.'],
-  barmen: ['O hafta ben kazandım, biliyor musun? Ertesi sabah önlüğüm hazırdı. Tam bedenime göre.', 'Kazanırsan kutlamam, kusura bakma. Kaybedersen de bir limonata koyarım. Elimden o kadarı geliyor.'],
+  barmen: ['Kazanırsan kutlamam, kusura bakma. Kaybedersen de bir limonata koyarım. Elimden o kadarı geliyor.', 'O hafta ben kazandım, biliyor musun? Ertesi sabah önlüğüm hazırdı. Tam bedenime göre.'],
   'bar-misafiri': ['O hafta Selim kazanmıştı. Ne çok sevinmiştik. Fotoğrafını duvardan kim söktü, bilmiyorum.', 'Papyonunu hiç çıkarttırmadılar canım. Denize bile onunla girdi.'],
   kasiyer: ['On bir taksit kaldı. Geçen yıl da on birdi. Hesap hatası değil, denetledim.', 'Giriş defterini ben tutuyorum. Çıkış sütunu hep boş. Kasa denk, ama defter hiç denk gelmiyor.'],
-  karsilama: ['Uçağa binemedim demiştim ya… Havaalanına da varamadım. Yol hep otele çıkıyor.', 'Keşke kazanmasaydım. …Şey, masalar sağda, umutlar solda. İyi eğlenceler.'],
+  karsilama: ['Taksiye üç kez bindim. Üçünde de burada indim.', 'Keşke kazanmasaydım. …Şey, masalar sağda, umutlar solda. İyi eğlenceler.'],
   'plaj-barmeni': ['Geçen yıl ben kazandım! Kızımın odasını yapacaktım o parayla. “Önce sezonu bitir” dediler.', 'Valizim hâlâ kapının yanında. Sezon bitince gideceğim. Sezon bir bitsin…'],
 };
 export const slipFor = (id, minutes, trust, said) => { const i = said + 1; return SLIPS[id]?.[i] && dayOf(minutes) >= [3, 5][i] && trust >= [1, 2][i] ? i : -1; };

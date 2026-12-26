@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import './league.css';
 import { money, STAKE } from '../core/wallet.js';
-import { createField, rank, left, END } from '../core/standings.js';
+import { createField, rank, left, END, settleTies } from '../core/standings.js';
 
 const KEY = 'turnuva', TOP = 5, nf = n => n.toLocaleString('tr-TR');
 const esc = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
@@ -74,7 +74,7 @@ export function createLeague({ scene, patch, wallet, clock, guests, onFinish, on
     // Odaya girince sahibinin sıralaması görünür; kendi haftan olduğu gibi bekler
     follow(rows, deal) { remote = { rows, deal }; dirty = true; },
     release() { remote = null; dirty = true; },
-    finish(all) { if (!remote) return; onFinish(); remote.rows = all; panel.hidden = true; const list = rows(); onEnding(list, () => finale(list)); },
+    finish(all) { if (!remote) return; onFinish(); remote.rows = all; panel.hidden = true; const list = settleTies(rows()); onEnding(list, () => finale(list)); },
     update() {
       const h = Math.floor(clock.minutes / 60);
       if (!remote && !save.final) { // saat başı misafirlerin eli: kim kazandı, kim kaybetti

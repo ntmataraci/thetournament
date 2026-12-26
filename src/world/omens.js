@@ -14,18 +14,19 @@ const empty = torn => paint(256, 320, (g, w, h) => {
 
 // Finali sezdiren ipuçları: kazananlar duvarı, merdiven altındaki demir kapı, gece vuruşları ve çalışanların ağzından kaçanlar.
 // Yalnız sen görür ve duyarsın; arkadaşının ekranında kendi ipuçları işler.
-export function createOmens({ scene, patch, player, camera, clock, audio, saves, trust, announce, clerk, police }) {
+export function createOmens({ scene, patch, player, camera, clock, audio, saves, trust, announce, clerk, police, leader }) {
   const old = saves.part('sezgi', () => [heard, slammed, asked, [...seen], [...said], spotted]), ok = Array.isArray(old);
   let heard = ok && Number.isInteger(old[0]) ? old[0] : -1, spotted = ok && Number.isInteger(old[5]) ? old[5] : -1, slammed = ok && Number.isInteger(old[1]) ? old[1] : -1, asked = ok && Number.isInteger(old[2]) ? old[2] : 0; const seen = new Set(ok && Array.isArray(old[3]) ? old[3] : []), said = new Map(ok && Array.isArray(old[4]) ? old[4] : []);
   const mesh = (parent, geo, m, x, y, z) => { patch?.(m); const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); parent.add(o); return o; };
 
   /* ---- kazananlar duvarı ---- */
+  let last = null, engraved = '', check = 0; // boş çerçevenin plakası: son gün önde olanın adı kazınır
   const wall = new THREE.Group(); wall.name = 'kazananlar'; wall.position.set(WALL.x, WALL.y, WALL.z); wall.rotation.y = -Math.PI / 2; scene.add(wall);
   const wood = lam(0x3a2617), mount = lam(0xe9e1cf), loader = new THREE.TextureLoader(), G = { frame: new THREE.BoxGeometry(.58, .72, .035), mount: new THREE.PlaneGeometry(.51, .65), pic: new THREE.PlaneGeometry(.42, .525), plate: new THREE.PlaneGeometry(.34, .064) };
   PHOTOS.forEach(([year, name, , img], i) => {
     const x = photoZ(i) - WALL.z, m = lam(0xffffff); mesh(wall, G.frame, wood, x, 0, 0); mesh(wall, G.mount, mount, x, 0, .019); mesh(wall, G.pic, m, x, .02, .021);
     if (img) loader.load(IMAGES[img], t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; m.map = t; m.needsUpdate = true; }); else m.map = empty(!!name);
-    mesh(wall, G.plate, lam(0xffffff, { map: plate(name ? `${year} · ${name.toLocaleUpperCase('tr')}` : year) }), x, -.45, .0);
+    const p = lam(0xffffff, { map: plate(name ? `${year} · ${name.toLocaleUpperCase('tr')}` : year) }); mesh(wall, G.plate, p, x, -.45, .0); if (!name) last = p;
   });
   mesh(wall, new THREE.PlaneGeometry(2.6, .3), lam(0xffffff, { transparent: true, map: paint(1040, 120, (g, w, h) => { g.fillStyle = '#6b4e2a'; g.font = '600 62px Georgia'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('HAFTANIN KAZANANLARI', w / 2, h / 2); }) }), 0, .6, .0);
 
@@ -63,17 +64,18 @@ export function createOmens({ scene, patch, player, camera, clock, audio, saves,
   }
   return {
     get look() { return look; }, get open() { return open; }, get heard() { return heard; }, get red() { return red; }, wall, nook, seen,
-    hint() { return handy() ? 'E · Kapıyı yokla' : red && !player.fly ? BOOTS : look >= 0 && !player.fly ? caption(look) : ''; },
+    hint() { return handy() ? 'E · Kapıyı yokla' : red && !player.fly ? BOOTS : look >= 0 && !player.fly ? engraved && look === PHOTOS.length - 1 ? `Bu haftanın kazananı · ${engraved} · Plaka yeni kazınmış` : caption(look) : ''; },
     key() {
       if (!handy() || open > .02) return false; rattle(); announce(RATTLE[tries++ % RATTLE.length]); if (late(clock.minutes) && reply <= 0) reply = 1.9; return true; // gece içeriden karşılık gelir
     },
     slip(id) { const i = slipFor(id, clock.minutes, trust(id), said.get(id) ?? -1); if (i < 0) return ''; said.set(id, i); saves.save(); return SLIPS[id][i]; },
-    asks(id) { return [...(seen.has(id) && ASK_PHOTO[id] ? [{ kind: 'photo', label: ASK_PHOTO[id][0] }] : []), ...(id === 'lobi' && heard >= 0 ? [{ kind: 'noise', label: ASK_NOISE[0] }] : []), ...(id === 'lobi' && blood.value && spotted === heard ? [{ kind: 'boots', label: ASK_BOOTS[0] }] : []), ...(id === 'lobi' && police().done ? [{ kind: 'police', label: ASK_POLICE[0] }] : [])]; },
+    asks(id) { return [...(seen.has(id) && ASK_PHOTO[id] ? [{ kind: 'photo', label: ASK_PHOTO[id][0] }] : []), ...(id === 'lobi' && heard >= 0 ? [{ kind: 'noise', label: ASK_NOISE[0] }] : []), ...(id === 'lobi' && blood.value && spotted === heard ? [{ kind: 'boots', label: ASK_BOOTS[0] }] : []), ...(id === 'lobi' && police().state === 1 ? [{ kind: 'police', label: ASK_POLICE[0] }] : [])]; },
     answer(id, kind) { if (kind === 'photo') return ASK_PHOTO[id][1]; if (kind === 'boots') return ASK_BOOTS[1]; if (kind === 'police') return ASK_POLICE[1]; const text = ASK_NOISE[1][Math.min(asked, ASK_NOISE[1].length - 1)]; asked = Math.min(asked + 1, ASK_NOISE[1].length); saves.save(); return text; },
     update(dt) {
       const p = player.pos, m = clock.minutes, near = Math.hypot(p.x, p.z) < 45 && p.y < 3.6; wall.visible = Math.hypot(p.x, p.z) < 45; nook.visible = near; blood.value = stained(m, heard) ? 1 : 0; if (!dt) return; t += dt;
+      if (dayOf(m) === 6 && near && (check -= dt) <= 0) { check = 2; const l = leader(), name = l.id === 'player' ? 'SEN' : l.name; if (name !== engraved) { engraved = name; last.map.dispose(); last.map = plate(name.toLocaleUpperCase('tr')); last.needsUpdate = true; } }
       red = boots(); if (red && spotted !== heard) { spotted = heard; saves.save(); }
-      look = inLobby(p) ? aimed() : -1; if (look >= 0) { if ((gaze += dt) > .7) { const id = PHOTOS[look][2]; if (id && !seen.has(id)) { seen.add(id); saves.save(); } } } else gaze = 0;
+      const was = look; look = inLobby(p) ? aimed() : -1; if (look !== was) gaze = 0; if (look >= 0) { if ((gaze += dt) > .7) { const id = PHOTOS[look][2]; if (id && !seen.has(id)) { seen.add(id); saves.save(); } } } else gaze = 0;
       const dark = late(m), d = range();
       // vuruşlar
       if (dark && inLobby(p) && !player.fly) { if ((wait -= dt) <= 0) { wait = 24 + Math.random() * 20; knocks(.62 * Math.max(.3, 1 - d / 26), true); if (night !== dayOf(m + 120)) { night = dayOf(m + 120); announce('Zeminin altından boğuk vuruşlar geliyor.'); } noise(); } }

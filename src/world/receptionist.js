@@ -57,7 +57,7 @@ export function dressReceptionist(body) {
       if (h < .565) {
         diffuseColor.rgb = lightness * vec3(.46,.52,.69);
         float splash = bn(tailoring*vec3(34.,24.,34.))*.65 + bn(tailoring*vec3(95.,70.,95.))*.35;
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.30,.006,.008), blood*smoothstep(.0,.05,splash-.5-h*.42));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.42,.008,.01), blood*smoothstep(.0,.04,splash-.44-h*.3));
       } else if (!skin && h < 1.431) {
         bool shirt = h > 1.11 && width < .075 && tailoring.z > 0. && fabric.b > fabric.r*.44;
         if (shirt) {

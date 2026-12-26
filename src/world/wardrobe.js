@@ -44,9 +44,9 @@ export function dressGuest(body,def) {
   const model=['man','blonde','glasses','leather','coat'].indexOf(def.model);
   mat.customProgramCacheKey=()=>'guest-fabric';
   mat.onBeforeCompile=shader=>{
-    Object.assign(shader.uniforms,{shirt:{value:colors[0]},bottom:{value:colors[1]},printId:{value:pattern},cutId:{value:model}});
+    Object.assign(shader.uniforms,{shirt:{value:colors[0]},bottom:{value:colors[1]},printId:{value:pattern},cutId:{value:model},longLeg:{value:def.trousers?1:0}});
     shader.vertexShader='attribute float isHand; varying float hand; varying vec3 clothPos;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nclothPos=position; hand=isHand;');
-    shader.fragmentShader='varying float hand; varying vec3 clothPos; uniform vec3 shirt,bottom; uniform int printId,cutId;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+    shader.fragmentShader='varying float hand; varying vec3 clothPos; uniform vec3 shirt,bottom; uniform int printId,cutId; uniform float longLeg;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       vec3 tex=diffuseColor.rgb;
       float y=clothPos.y, x=abs(clothPos.x), lum=dot(tex,vec3(.3,.55,.15));
@@ -74,6 +74,7 @@ export function dressGuest(body,def) {
         lower=y>.16 && y<.56;
         shade=top?lum*3.5:lum*4.;
       }
+      if(longLeg>.5 && !top && y>.085 && y<.62 && x<.3 && hand<.5){ lower=true; shade=.75+.5*min(1.,lum*2.); }
       if((top || lower) && hand<.5){
         vec3 dye=top?shirt:bottom;
         if(top){

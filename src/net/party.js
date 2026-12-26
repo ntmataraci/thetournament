@@ -102,7 +102,7 @@ export function createParty({ scene, patch, player, clock, wallet, league, doors
   // Oda sahibinin listesi; kendi satırım yerel cüzdandan gelir
   function rowsIn(m) {
     if (m.from !== 'h' || !Array.isArray(m.rows) || m.rows.length > 40) return null;
-    return m.rows.filter(x => Array.isArray(x) && x[0] !== room.id && num(x[2], 0) && num(x[3], 0)).map(([id, name, cash, chips]) => ({ id: ids.has(id) ? id : 'peer:' + id, name: ids.has(id) ? guests.find(g => g.id === id).name : cleanName(name), cash, chips, total: cash + chips }));
+    return m.rows.map((x, order) => [...(Array.isArray(x) ? x.slice(0, 4) : [null]), order]).filter(x => Array.isArray(x) && x[0] !== room.id && num(x[2], 0) && num(x[3], 0)).map(([id, name, cash, chips, order]) => ({ order, id: ids.has(id) ? id : 'peer:' + id, name: ids.has(id) ? guests.find(g => g.id === id).name : cleanName(name), cash, chips, total: cash + chips }));
   }
   const rowsOut = rows => rows.map(r => r.id === 'player' ? ['h', room.me.name, r.cash, r.chips] : [r.id.replace('peer:', ''), r.name, r.cash, r.chips]);
 

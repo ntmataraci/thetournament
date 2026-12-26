@@ -47,8 +47,8 @@ function leviathan() {
 }
 
 // Gizli sürprizler. Yalnız sen görürsün: arkadaşının ekranında olmaz.
-export function createEggs({ scene, patch, player, clock, audio, npcs, friends, organ }) {
-  const kids = twins(patch), beast = leviathan(), seen = { kids: -1, beast: -1, organ: -1 }; scene.add(kids.root, beast.root);
+export function createEggs({ scene, patch, player, clock, audio, npcs, friends, organ, onVanish }) {
+  const kids = twins(patch), beast = leviathan(), seen = { kids: new Set(), beast: -1, organ: -1 }; scene.add(kids.root, beast.root);
   let wait = 0, state = null, unseen = 0, dark = 0, looked = false, dive = 0, trip = -1, origin = null, tune = -1, step = -1; const today = () => Math.floor(clock.minutes / 1440);
   function tone(freq, to, len, gain, type = 'sine', cut = 900, delay = 0) {
     const bus = audio.bus; if (!bus) return; const { ctx, master } = bus, t = ctx.currentTime + delay, o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain(); o.type = type; o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(to, t + len); f.type = 'lowpass'; f.frequency.value = cut;
@@ -60,13 +60,13 @@ export function createEggs({ scene, patch, player, clock, audio, npcs, friends, 
   function ghosts(dt) {
     dark = Math.max(0, dark - dt); const f = night(clock.minutes) && !player.fly ? floorOf(player.pos) : -1;
     if (!state) {
-      if (f < 0 || seen.kids === today() * 2 + f || !alone(f, others())) { wait = 0; return; } if ((wait += dt) < 5) return;
+      if (f < 0 || seen.kids.has(today() * 2 + f) || !alone(f, others())) { wait = 0; return; } if ((wait += dt) < 5) return;
       state = { f, x: twinSpot(player.pos.x) }; unseen = 0; looked = false; dark = .5; tone(58, 46, 5, .16, 'sawtooth', 160); // ışıklar bir an titrer
     }
     const p = player.pos, r = kids.root, d = Math.abs(state.x - p.x); r.visible = dark < .3; r.position.set(state.x, state.f * F1, CORRIDOR.z); r.rotation.y = Math.atan2(p.x - state.x, p.z - CORRIDOR.z);
     kids.heads.forEach((h, i) => { h.rotation.z = (i ? -1 : 1) * (looked ? .16 : 0); }); // baktıktan sonra başları yana yatar
     const on = facing(state.x); if (on) { if (unseen > .9 && looked) { giggle(); } looked = true; unseen = 0; } else if (looked) { const was = unseen; unseen += dt; if (was < .9 && unseen >= .9 && d - CREEP > VANISH) state.x += Math.sign(p.x - state.x) * CREEP; }
-    if (f !== state.f || d < VANISH || !alone(state.f, others())) { seen.kids = today() * 2 + state.f; state = null; wait = 0; r.visible = false; dark = f < 0 ? 0 : 1.1; if (f >= 0) { giggle(); tone(300, 60, 1.2, .2, 'sawtooth', 500); } }
+    if (f !== state.f || d < VANISH || !alone(state.f, others())) { seen.kids.add(today() * 2 + state.f); if (r.visible) onVanish?.(state.x, state.f, CORRIDOR.z, r.rotation.y); state = null; wait = 0; r.visible = false; dark = f < 0 ? 0 : 1.1; if (f >= 0) { giggle(); tone(300, 60, 1.2, .2, 'sawtooth', 500); } }
   }
   function monster(dt) {
     if (trip < 0) {

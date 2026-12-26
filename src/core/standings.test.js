@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createField, rank, left, END } from './standings.js';
+import { createField, rank, left, END, settleTies } from './standings.js';
 import { START } from './clock.js';
 import { GUESTS } from '../world/guests.js';
 
@@ -26,3 +26,8 @@ test('sıralama para + çip toplamına göre, eşitlikte oyuncu önde', () => {
   assert.deepEqual(r.map(x => x.id), ['b', 'player', 'a']); assert.deepEqual(r.map(x => x.place), [1, 2, 3]);
 });
 test('kalan süre', () => { assert.equal(left(START), '6 gün 14 saat'); assert.equal(left(END - 90), '1 saat'); assert.equal(left(END - 5), '5 dakika'); });
+test('odada eşit bitenlerden yalnız biri kazanır: iki ekran aynı kişiyi gösterir', () => {
+  const host = [{ id: 'player', total: 500 }, { id: 'peer:a', total: 500 }, { id: 'g', total: 100 }]; // ev sahibinin listesi
+  const guest = settleTies([{ id: 'player', total: 500 }, { id: 'peer:h', total: 500, order: 0 }, { id: 'g', total: 100, order: 2 }]);
+  assert.equal(host[0].id, 'player'); assert.deepEqual(guest.map(r => [r.id, r.place]), [['peer:h', 1], ['player', 2], ['g', 3]]);
+});

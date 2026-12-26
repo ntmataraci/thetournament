@@ -12,7 +12,7 @@ export const CHARACTERS = {
     secret: 'İçkiyi bırakmaya çalışıyor. Teknesini sarhoşken kayaya oturttu.', win: ['laugh', ['Ha ha ha! Pupa yelken kaptan, pupa yelken!', 'Hah hah ha! Limana bayrakları çekin!']], lose: ['rage', ['Lanet olsun! Yine karaya oturdum!', 'Bir kadeh olsaydı… Yok. Yok! Dağıt şunu.']], night: [-.22, .3], gait: 'sway',
     feel: ['Bugün on dokuzuncu gün, kaptan. Neyin mi? Boş ver. Denize bakıyorum, geçiyor.', 'Ellerime bakma, rüzgârdandır. İçeride rüzgâr yok mu diyorsun… Akşamları zor oluyor işte.'],
     story: ['Bir teknem vardı, Martı. Şimdi yok. Uzun hikâye.', 'Martı’yı kayaya ben oturttum. Hava açıktı, deniz çarşaf gibiydi. Ben değildim. Üç kişi vardı güvertede, şükür hepsi yüzdü.', 'Tayfam bir daha telefonuma çıkmadı. On dokuz gündür ağzıma sürmüyorum. Barın önünden geçerken nefesimi tutuyorum, dalgıç gibi. Kenan görüyor, hiçbir şey demeden limonata koyuyor.'],
-    choice: [['Bu akşam birlikte limonata içelim.', 'Limonata ha… Olur kaptan. Yanımda biri olunca yirminci gün daha kolay gelir.'], ['Bir kadehten bir şey olmaz.', 'O cümleyi ben de çok kurdum. Martı’nın dibinde yazıyor.']],
+    choice: [['Bu akşam birlikte limonata içelim.', 'Limonata ha… Olur kaptan. Yanımda biri olunca yarın daha kolay gelir.'], ['Bir kadehten bir şey olmaz.', 'O cümleyi ben de çok kurdum. Martı’nın dibinde yazıyor.']],
   },
   'guest-103': {
     secret: 'Gözleri zayıflıyor, artık iğneye iplik geçiremiyor.', win: ['bow', ['Çok naziksiniz. Alkışınızı kabul ediyorum.', 'Perde kapandı efendim. Zarif bir oyundu.']], lose: ['shrug', ['Tebrik ederim. Hanımefendiler yenilgiyi de ütülü taşır.', 'Kartı yanlış okumuşum. Işık… ışıktan olmalı.']],

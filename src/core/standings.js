@@ -40,6 +40,11 @@ export function createField(guests, seed, deals = []) {
 export function rank(field, player, others = []) {
   return [{ id: 'player', name: 'Sen', cash: player.cash, chips: player.chips, total: player.cash + player.chips }, ...others, ...field].sort((a, b) => b.total - a.total).map((r, i) => ({ ...r, place: i + 1 }));
 }
+// Odadaki eşitlikte son sözü oda sahibinin listesi söyler: orada bulunmayan sıra benimdir
+export function settleTies(rows) {
+  const used = new Set(rows.map(r => r.order)); let mine = 0; while (used.has(mine)) mine++;
+  return rows.map(r => r.id === 'player' ? { ...r, order: mine } : r).sort((a, b) => b.total - a.total || a.order - b.order).map((r, i) => ({ ...r, place: i + 1 }));
+}
 export function left(minutes) {
   const m = Math.max(0, Math.ceil(END - minutes)), d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60);
   return d ? `${d} gün ${h} saat` : h ? `${h} saat` : `${m} dakika`;
