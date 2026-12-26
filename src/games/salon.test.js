@@ -128,3 +128,28 @@ test('selected poker blind scales both seats, raises, folds and later streets',(
     assert.equal(h.pot,380);
   }
 });
+
+test('tavla: oynanan pul sıra geçmeden geri alınır',()=>{
+  const g=new Tavla();
+  Object.assign(g,{turn:0,dice:[3,1],message:'Zar'});
+  const before=JSON.stringify([g.points,g.bar,g.off,g.dice]);
+  assert.equal(g.canUndo,false);
+  g.play(legal(g).find(m=>m.die===3));
+  assert.equal(g.canUndo,true);
+  g.undo();
+  assert.equal(JSON.stringify([g.points,g.bar,g.off,g.dice]),before);
+  assert.equal(g.canUndo,false);
+  while(!g.turn) g.play(legal(g)[0]);
+  assert.equal(g.canUndo,false);
+  // Rakibin oynadığı pullar bana geri alma hakkı vermez
+  g.dice=[2,1];g.play(legal(g)[0]);assert.equal(g.canUndo,false);
+  while(g.turn) g.play(legal(g)[0]);
+  assert.equal(g.canUndo,false);
+});
+test('tavla: çift zarda her pul sırayla geri alınır, kırılan pul yerine döner',()=>{
+  const g=new Tavla(), points=Array(24).fill(0);points[10]=2;points[8]=-1;points[23]=-14;
+  Object.assign(g,{turn:0,points,bar:[0,0],off:[13,0],dice:[2,2,2,2]});
+  g.play(legal(g)[0]);assert.equal(g.bar[1],1);
+  g.play(legal(g)[0]);g.undo();g.undo();
+  assert.deepEqual([g.points[10],g.points[8],g.bar[1],g.dice.length],[2,-1,0,4]);
+});

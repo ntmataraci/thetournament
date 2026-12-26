@@ -23,4 +23,5 @@ export const gate = (minutes, seen, over) => !seen && minutes < GATHER ? GATHER 
 export const seatRing = n => Math.max(4.1, n * 1.45 / 5.5);
 export function seatAt(i, n) { const r = seatRing(n), k = i % 2 ? (i + 1) / 2 : -i / 2, a = k * 5.6 / n; return { x: Math.sin(a) * r, z: Math.cos(a) * r, yaw: Math.atan2(-Math.sin(a), -Math.cos(a)) }; }
 export const winnerLine = (name, me) => me ? 'Yedi gün doldu. Kazanan sensin.' : `Yedi gün doldu. Kazanan: ${name}.`;
+export const WAKE = ['Ne oluyor? Kim bağladı beni? Çözün şunu!', 'Etrafına bak… Biz ilk değiliz.'];
 export const CONGRATS = 'Tebrikler, kazandın! Artık bizimlesin.', REST = 'Tabii siz de bizimlesiniz.';

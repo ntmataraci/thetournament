@@ -10,18 +10,18 @@ export function rival(guest,type,{skill=0,risk=0}={}) {
 }
 
 export class TableMatch {
-  constructor(type) {
+  constructor(type,seats=2) {
     this.goal=type==='domino'?50:3;
-    this.points=[0,0];
+    this.points=Array(seats).fill(0);
     this.winner=null;
   }
   record(hand) {
     if(!hand.done || this.last===hand || this.winner!==null) return;
     this.last=hand;
     // In a blocked domino hand only the difference in remaining pips counts.
-    this.award=hand.sums ? Math.abs(hand.sums[1]-hand.sums[0]) : Math.abs(hand.result);
-    if(!hand.result) return;
-    const i=hand.result>0?0:1;
+    if(!hand.result) {this.award=0;return;}
+    const i=hand.winner??(hand.result>0?0:1);
+    this.award=hand.sums ? Math.abs(hand.sums.reduce((a,b)=>a+b,0)-2*hand.sums[i]) : Math.abs(hand.result);
     this.points[i]+=this.award;
     if(this.points[i]>=this.goal) this.winner=i;
   }

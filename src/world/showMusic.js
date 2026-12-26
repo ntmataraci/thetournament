@@ -29,7 +29,7 @@ export function createShowMusic(audio) {
   return {
     // Çalan vuruşu döndürür (dans buna uyar); ses kapalı ya da açılmamışsa null
     update(next, volume) {
-      const { ctx, master } = audio.bus ?? {}; if (!ctx || ctx.state !== 'running') { kind = null; return null; }
+      const { ctx, music: master } = audio.bus ?? {}; if (!ctx || ctx.state !== 'running') { kind = null; return null; }
       if (!bus) open(ctx, master); const now = ctx.currentTime;
       bus.gain.setTargetAtTime(next ? volume * .4 : 0, now, .25);
       if (next !== kind) { kind = next; start = now + .15; step = 0; }

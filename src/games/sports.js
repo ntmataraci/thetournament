@@ -4,6 +4,7 @@ import { createMatchPool, price, insufficient } from './wagers.js';
 import { holes, holeNames, slope, cup, teeX } from './golf.js';
 import { Tennis, courtCenter, strokes } from './tennis.js';
 import { GolfMatch } from './matches.js';
+import { versus, createBoard } from './scoreboard.js';
 import './sports.css';
 
 const PI=Math.PI;
@@ -101,9 +102,9 @@ export function createSports(scene,camera,audio,wallet,saves) {
   const people=[athlete(court,0),athlete(court,1)];
   const hud=document.createElement('section');
   hud.id='sports';hud.hidden=true;
-  hud.innerHTML='<header><strong></strong><span></span><progress max="1"></progress></header><footer></footer>';
+  hud.innerHTML='<header><section></section><span></span><progress max="1"></progress></header><footer></footer>';
   document.body.append(hud);
-  const score=hud.querySelector('strong'), note=hud.querySelector('span'), meter=hud.querySelector('progress');
+  const board=createBoard(hud.querySelector('section')), note=hud.querySelector('span'), meter=hud.querySelector('progress');
   let mode=null,previousPath='';
   court.visible=course.visible=false;
   function nearby(p) {
@@ -124,7 +125,7 @@ export function createSports(scene,camera,audio,wallet,saves) {
     if(tennis) tennis.opponent=guest;
     mode=name;
     course.visible=name==='Mini golf';court.visible=!course.visible;
-    document.body.classList.add('sporting');hud.hidden=false;
+    document.body.classList.add('sporting');hud.hidden=false;board.clear();
     hud.querySelector('footer').textContent=course.visible?
       'Fare veya ← → nişan · Shift hassas ayar · Sol tık / Boşluk basılı tut ve bırak · E ayrıl':
       'WASD hareket · Fare / oklar hedef · Sol tık / Boşluk forehand · Sağ tık / B backhand · Shift + vuruş aşırtma · E ayrıl';
@@ -179,7 +180,8 @@ export function createSports(scene,camera,audio,wallet,saves) {
     meter.hidden=state!=='aim';meter.value=charge??0;
     const [a,b]=match.games;
     const stage=match.playoff?'Uzatma '+match.playoff:(i+1)+'/'+holes.length;
-    score.textContent=holeNames[i]+' · '+stage+' · Sen '+a.total+' – '+b.total+' '+opponent.name+' · En az toplam vuruş kazanır';
+    board.draw(versus({rival:opponent.name,points:[a.total,b.total],low:true,turn:match.complete?null:match.turn,colors:['#ffffff','#f5d020'],
+      title:holeNames[i]+' · '+stage,detail:'Az vuruş kazanır · '+entry.bet.label}));
     if(match.finished) {
       entry.finish(match.winner===0?1:-1);
       note.textContent=match.winner===0?'Kazandın!':opponent.name+' kazandı';
@@ -204,9 +206,9 @@ export function createSports(scene,camera,audio,wallet,saves) {
     landing.visible=phase==='play' && !tennis.bounces;
     if(landing.visible) landing.position.set(spot.x,.012,spot.z);
     meter.hidden=true;
-    score.textContent='Tenis · Sen '+games[0]+' – '+games[1]+' Rakip · '+(phase==='over'?'Set bitti':'İlk 6 oyun · '+tennis.pointLabel);
+    board.draw(versus({rival:opponent?.name??'Rakip',points:games,turn:phase==='over'?null:server,notes:phase==='over'?[]:server?['','Servis']:['Servis'],
+      title:phase==='over'?'Set bitti':tennis.pointLabel,detail:'İlk 6 oyun · '+entry.bet.label}),games);
     const ready=server?'Rakip servisi · Boşluk ile başlat':'Servis sende · Boşluk ile başlat';
-    if(opponent) score.textContent=score.textContent.replace('Rakip',opponent.name);
     note.textContent=phase==='over'?(tennis.winner?'Seti Rakip kazandı':'Seti kazandın!'):
       phase==='ready'?[tennis.message,ready].filter(Boolean).join('   /   '):
       phase==='point'?tennis.message:phase==='toss'?'Servis':
@@ -227,11 +229,10 @@ export function createSports(scene,camera,audio,wallet,saves) {
       drawTennis();
       if(tennis.winner!==null) entry.finish(tennis.winner?-1:1);
     }
-    score.textContent+=' · '+entry.bet.label;
     if(!entry.bet.active) note.textContent+=' · '+(wallet.cash>=STAKE?'R rövanş · '+price:insufficient);
   }
   return {
-    get active(){return !!mode;},nearby,enter,exit,update,hint:pool.hint,refund:pool.refund,
+    get active(){return !!mode;},get mode(){return mode;},nearby,enter,exit,update,hint:pool.hint,refund:pool.refund,
     get tennisActive(){return court.visible;},
     aim(dx,dy=0){
       if(course.visible && !match?.turn) golf.aim(dx*.003);

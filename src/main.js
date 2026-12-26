@@ -4,6 +4,7 @@ import { createFeelings, fullName } from './world/feelings.js';
 import { createStory } from './world/story.js';
 import { sinkSkeletons } from './world/bones.js';
 import { createPolice } from './world/police.js';
+import { createQuests } from './world/quests.js';
 import { createClues } from './world/clues.js';
 import { createRumors } from './world/rumors.js';
 import { createOmens } from './world/omens.js';
@@ -16,6 +17,9 @@ import { createSports } from './games/sports.js';
 import { createGuestbook } from './world/guestbook.js';
 import { buildBilliards, createBilliards } from './world/billiards.js';
 import { createAudio } from './core/audio.js';
+import { createVoiceover } from './world/voiceover.js';
+import { VOICED } from './world/voiceLines.js';
+import { createVolume } from './core/volume.js';
 import * as THREE from 'three';
 import { Builder } from './core/builder.js';
 import { M } from './core/materials.js';
@@ -138,7 +142,7 @@ function leaveSport() {
 }
 const npcs = createNpcs(scene, physics, addIndoor, doors);
 const show = createShow(scene, physics, audio);
-const billiards = createBilliards(scene, camera, addIndoor, wallet, saves);
+const billiards = createBilliards(scene, camera, addIndoor, wallet, saves, audio);
 function leaveTable() {
   invites.finish();
   billiards.exit();
@@ -215,15 +219,17 @@ const setPlaying = v => {
   if (!v && organ.active) organ.leave();
   if (!v) sleep.cancel();
   playing = v; menu.classList.toggle('hide', v); menu.inert = v; document.body.classList.toggle('playing', v);
-  if (v) { $('saveGame').disabled = false; started = true; document.activeElement?.blur(); } else { player.keys.clear(); menuAt = performance.now(); if (started) $('play').textContent = 'Devam et'; }
+  if (v) { $('saveGame').disabled = false; started = true; document.activeElement?.blur(); } else { volume.refresh(); player.keys.clear(); menuAt = performance.now(); if (started) $('play').textContent = 'Devam et'; }
 };
 
 const leisure = createLeisure(scene,player,b.seats,npcs,audio);
 const sleep = createSleep(player, clock);
 const parasail = createParasail(scene, player, clock, audio);
 const organ = createOrgan(audio, () => { player.keys.clear(); lock(); });
-const salon = createSalon(tables, () => { invites.finish(); player.keys.clear(); lock(); }, audio, wallet, saves, (rival, gain) => feelings.react(rival.id, gain, true));
-const feelings = createFeelings({ npcs, player, audio, saves, clock, renderer, scene });
+const salon = createSalon(tables, () => { invites.finish(); player.keys.clear(); lock(); }, audio, wallet, saves, (rival, gain) => feelings.react(rival.id, gain, true),
+  { company: (t, n) => invites.company(t, n), deal: (id, gain) => league.deal(id, gain) });
+const voiceover = createVoiceover(audio); // kayıtlı replikler
+const feelings = createFeelings({ npcs, player, audio, voiceover, saves, clock, renderer, scene });
 wallet.onResult((id, gain) => feelings.react(id, gain)); // bahisli maç bitti: rakip kendi huyunca tepki verir
 const cashier = createCashier(wallet, audio, () => { player.keys.clear(); lock(); });
 let party = null; // sıralama açılışta çizilir, oda modülü ondan sonra kurulur
@@ -239,9 +245,9 @@ const league = createLeague({ scene, patch: addIndoor, wallet, clock, guests: GU
   friends: () => party?.rows() ?? [], onFinal: rows => party.final(rows) });
 const invites = createInvites(npcs,player,tables,billiards,sports,salon,clock,league.canPay,{ temper: id => feelings.memory.temper(id, clock.hour), taken: id => party.taken(id) });
 const omens = createOmens({ scene, patch: addIndoor, player, camera, clock, audio, saves, trust: id => feelings.memory.of(id).trust, announce: text => announce(text), clerk: () => npcs.list.find(n => n.id === 'lobi'), police: () => police, leader: () => league.rows[0] });
-const police = createPolice({ scene, patch: addIndoor, npcs, player, clock, saves, speech: feelings.speech, announce: text => announce(text) });
+const police = createPolice({ scene, patch: addIndoor, npcs, player, clock, saves, speech: feelings.speech, announce: text => announce(text), voiceover });
 const rumors = createRumors({ npcs, player, clock, saves, omens, police, memory: feelings.memory, speech: feelings.speech });
-const clues = createClues({ scene, patch: addIndoor, physics, player, camera, clock, audio, saves, police, leader: () => league.rows[0], announce: text => announce(text) });
+const clues = createClues({ scene, patch: addIndoor, physics, player, camera, clock, audio, voiceover, saves, police, leader: () => league.rows[0], announce: text => announce(text) });
 const guestbook = createGuestbook(npcs, player, physics, () => lock(), invites, feelings, clock, omens, rumors);
 let news = 0; const announce = text => { const n = $('news'); n.textContent = text; n.hidden = !text; news = 5; };
 party = createParty({ scene, patch: addIndoor, player, clock, wallet, league, doors, salon, guests: GUESTS, onAnnounce: announce,
@@ -252,12 +258,18 @@ party = createParty({ scene, patch: addIndoor, player, clock, wallet, league, do
   onDuel() { // maç başlıyor: açık ne varsa kapanır
     if (guestbook.active) guestbook.key('Escape'); if (cashier.active) cashier.leave(); if (organ.active) organ.leave(); parasail.leave(); sleep.cancel(); if (!playing) setPlaying(true); if (locked()) document.exitPointerLock();
   } });
-const story = createStory({ renderer, npcs, player, clock, audio, saves, feelings: { news: announce }, league: () => league, friends: () => party.people, look: () => party.look,
+const volume = createVolume(audio, { speech: () => voiceover.play(VOICED.keys().next().value), onMute: m => { $('muted').hidden = !m; } }); // odadan sonra: menüde kayıtların hemen altına girer
+const story = createStory({ renderer, npcs, player, clock, audio, voiceover, saves, feelings: { news: announce }, league: () => league, friends: () => party.people, look: () => party.look,
   close() { // açık ne varsa kapanır; süren maçlar masada bekler
     clock.normal(); if (salon.active) salon.leave(true); if (cashier.active) cashier.leave(); if (guestbook.active) guestbook.key('Escape'); if (organ.active) organ.leave(); parasail.leave(); sleep.cancel();
     if (billiards.active) leaveTable(); if (sports.active) leaveSport(); if (player.seat) player.stand(); player.keys.clear();
   },
   resume() { player.keys.clear(); moveSun(true); }, farewell: id => rumors.farewell(id) });
+let gapAt = -1e9, gap = 0; const behind = () => { if (performance.now() - gapAt > 1000) { gapAt = performance.now(); const r = league.rows; gap = r[0].total - (r.find(x => x.id === 'player')?.total ?? 0); } return gap; }; // lidere kalan
+const quests = createQuests({ player, clock, wallet, saves, audio, npcs, tables, memory: feelings.memory, state: () => ({
+  over: league.done, where, sea: player.swim && player.pos.z > 60, pool: player.swim && player.pos.z < 60, dive: player.dive, seat: !!player.seat, game: salon.type, sport: sports.mode, carom: billiards.active, talk: guestbook.talk, drink: leisure.drink,
+  parasail: parasail.active, sleep: sleep.active, organ: organ.active, league: league.shown, heard: omens.heard, slammed: omens.slammed, red: omens.red, photos: omens.seen.size, photo: omens.look, police: police.state, ring: clues.ring > 0, calls: clues.calls, look: clues.looking, asides: rumors.said,
+  gap: behind() }) });
 const eggs = createEggs({ scene, patch: addIndoor, player, clock, audio, npcs, friends: () => [...party.friends.values()].filter(f => f.at).map(f => f.at), organ: { get active() { return organ.active; }, near: organ.near, at: ORGAN_POS }, onVanish: clues.drop });
 const lock = async () => { if (salon.active || cashier.active || guestbook.active || organ.active) return; try { await canvas.requestPointerLock(); } catch { /* fare kilidi yoksa sürükleyerek bakılır */ } };
 // Tarayıcı Esc'ten sonra ~1,3 sn fareyi kilitlemez: oyun yine başlar, kilit az sonra tekrar denenir
@@ -381,6 +393,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyE' && leisure.key(e.code)) return;
   if (e.code === 'KeyF') { player.fly = !player.fly; player.vel.y = 0; }
   if (e.code === 'KeyL') league.toggle();
+  if (e.code === 'KeyJ') quests.key(e);
   if (e.code === 'KeyT') { if (party.client) announce('Zamanı oda sahibi yönetir.'); else clock.faster(); }
   if (e.code === 'KeyG') { high = !high; localStorage.setItem('kalite', high ? 'yuksek' : 'dusuk'); pending = true; }
   if (e.code === 'KeyM') { const m = audio.toggleMute(); $('muted').hidden = !m; }
@@ -442,7 +455,7 @@ function frame(dt) {
   party.update(dt, clock.speed * rate);
   if (news > 0 && (news -= dt) <= 0) $('news').hidden = true;
   feelings.update(dt, salon.active && !salon.dueling ? salon.opponent?.id : null);
-  sleep.update(dt);
+  sleep.update(dt); quests.update(dt, playing && !story.active, salon.active || sports.active || billiards.active || cashier.active || guestbook.active || organ.active || sleep.active || player.fly);
   if (salon.active) { leisure.update(0,false); npcs.update(dt, player.pos, clock, null); return; } // masadayken de otel yaşar
   if (pending) { pending = false; resize(); } // tuval temizlenir, hemen ardından aynı karede çizilir
   el += dt; if (playing && !sports.active && !billiards.active && !cashier.active && !guestbook.active && !sleep.active && !organ.active && !parasail.active && !story.active) player.update(dt);
@@ -459,7 +472,7 @@ function frame(dt) {
   $('look').style.display = playing && !billiards.active && !cashier.active && !organ.active && !locked() ? 'block' : 'none';
   const p = player.pos, a = areas.find(a => p.x >= a.x0 && p.x <= a.x1 && p.z >= a.z0 && p.z <= a.z1 && p.y >= a.y0 - .2 && p.y < a.y1 - .2)?.name ?? '';
   if (a !== where) $('where').textContent = where = a;
-  audio.update(dt, player, where, playing, billiards.active || guestbook.active || sports.active || organ.active || parasail.active);
+  audio.update(dt, player, where, playing, billiards.active || guestbook.active || sports.active || organ.active || parasail.active, clock.hour);
   const fog=scene.fog;
   if(player.swim && camera.position.y<player.waterY) scene.fog=underwaterFog;
   high ? post.render() : renderer.render(scene, camera);
@@ -554,4 +567,4 @@ if (resume) {
   setPlaying(true);
 }
 requestAnimationFrame(loop);
-window.__game = { clues, rumors, omens, police, story, party, feelings, eggs, guestbook, invites, saves, parasail, show, sleep, league, wallet, cashier, salon, tables, audio, npcs, post, pool, sun, high: v => { high = v; resize(); }, player, clock, setTime: h => { clock.skipTo(h); applyTime(true); }, frame, renderer, scene, camera, physics, doors, areas, colliders: b.colliders, setPlaying, moveSun };
+window.__game = { voiceover, billiards, quests, clues, rumors, omens, police, story, party, feelings, eggs, guestbook, invites, saves, parasail, show, sleep, league, wallet, cashier, salon, tables, audio, npcs, post, pool, sun, high: v => { high = v; resize(); }, player, clock, setTime: h => { clock.skipTo(h); applyTime(true); }, frame, renderer, scene, camera, physics, doors, areas, colliders: b.colliders, setPlaying, moveSun };

@@ -1,4 +1,5 @@
 import { F1, SEA_Y, POOL_WATER_Y, inPool, heightAt, shoreZ } from '../world/layout.js';
+import { createSamples } from './samples.js';
 
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const smoothstep = (a, b, x) => {
@@ -104,6 +105,16 @@ export function createAudio() {
   let master = null;
   let muted = localStorage.getItem('ses') === 'kapali';
   let ready = false;
+  let samples = null; // kayıtlı efektler ve bar müziği
+
+  // Oyuncunun ses ayarları (0–1). Her ses türü kendi kanalından ana çıkışa gider
+  const levels = { all: 1, speech: 1, music: 1, effects: 1, ambient: 1 }, buses = {};
+  let loudUntil = 0; // menüde örnek dinlenirken ses kısılmaz
+  try {
+    const saved = JSON.parse(localStorage.getItem('sesSeviyeleri'));
+    for (const id in levels) if (saved?.[id] >= 0 && saved[id] <= 1) levels[id] = Number(saved[id]);
+  } catch { /* bozuk kayıt: varsayılan seviyeler */ }
+  const gainOf = id => levels[id] ** 2; // kulağa eşit aralıklı gelsin
 
   // Gürültü tamponları
   let whiteBuf = null;
@@ -125,6 +136,8 @@ export function createAudio() {
   let casinoGain = null;
   let casinoFilter = null;
   let nextCasinoEvent = 0.8;
+  let nextGull = 6;
+  let nightGain = null; // gece lobisinin müziği
   let casinoIntensity = 0;
   let tableBus = null;
 
@@ -177,7 +190,12 @@ export function createAudio() {
     try { ctx = new AC({ latencyHint: 'playback' }); } catch { ctx = new AC(); }
 
     master = ctx.createGain();
-    master.gain.value = muted ? 0 : 0.85;
+    master.gain.value = muted ? 0 : 0.85 * gainOf('all');
+    for (const id of ['speech', 'music', 'effects', 'ambient']) {
+      buses[id] = ctx.createGain();
+      buses[id].gain.value = gainOf(id);
+      buses[id].connect(master);
+    }
 
     // Yumuşak güvenlik sınırlayıcısı (clipping'i önler, normal sese dokunmaz)
     const comp = ctx.createDynamicsCompressor();
@@ -196,6 +214,10 @@ export function createAudio() {
     setupSea();
     setupCasino();
     setupMusic();
+    samples = createSamples(ctx);
+    nightGain = ctx.createGain();
+    nightGain.gain.value = 0;
+    nightGain.connect(buses.music);
 
     ready = true;
     if (ctx.state === 'suspended') ctx.resume().catch(() => {});
@@ -213,7 +235,7 @@ export function createAudio() {
   function setupSea() {
     seaGain = ctx.createGain();
     seaGain.gain.value = 0;
-    seaGain.connect(master);
+    seaGain.connect(buses.ambient);
 
     // Derin dalga uğultusu (kahverengi gürültü + alçak geçiren filtre)
     const surfSrc = makeLoopNoise(brownBuf);
@@ -251,7 +273,7 @@ export function createAudio() {
     uwFlt.Q.value = 0.8;
     uwSrc.connect(uwFlt);
     uwFlt.connect(underwaterGain);
-    underwaterGain.connect(master);
+    underwaterGain.connect(buses.ambient);
   }
 
   /* ============ 2. OYUN SALONU (GAZİNO) SESİ ============ */
@@ -263,7 +285,7 @@ export function createAudio() {
     casinoFilter.type = 'lowpass';
     casinoFilter.frequency.value = 3600;
     casinoFilter.connect(casinoGain);
-    casinoGain.connect(master);
+    casinoGain.connect(buses.ambient);
   }
 
   // Fiş şıngırtısı (seramik/kil poker fişi)
@@ -347,15 +369,28 @@ export function createAudio() {
     if (ready) musicNextBeat = ctx.currentTime + .1;
   }
 
+  // Kayıtlı masa sesleri: tür → [kayıt, seviye, taşlar arası (sn)]
+  const TABLE = { chips: ['fis', .3, .09], card: ['kart', .34, .105], dice: ['zar', .34, 0], domino: ['domino', .26, .063], checker: ['pul', .34, .07], racket: ['raket', .4, 0] };
+  function playTable(kind, count, level, pan, delay) {
+    const row = TABLE[kind];
+    if (!row) return false;
+    const out = ctx.createStereoPanner?.() || ctx.createGain();
+    if (out.pan) out.pan.value = pan;
+    out.connect(tableBus);
+    for (let i = 0; i < (row[2] ? count : 1); i++) if (!samples.play(row[0], { out, volume: row[1] * level * (.88 + Math.random() * .12), rate: .94 + Math.random() * .12, delay: delay + i * row[2] })) return false;
+    return true;
+  }
+
   function tableSound(kind, count = 1, opponent = false, delay = 0) {
     if (!ready || muted || ctx.state !== 'running') return;
     if (!tableBus) {
       tableBus = ctx.createGain();
-      tableBus.connect(master);
+      tableBus.connect(buses.effects);
     }
     const now = ctx.currentTime + delay;
     const level = opponent ? .76 : 1;
     const pan = opponent ? .18 : -.12;
+    if (playTable(kind, count, level, pan, delay)) return;
     if (kind === 'chips') return playChipClink(now, pan, level * 1.75, tableBus);
     const out = ctx.createStereoPanner?.() || ctx.createGain();
     if (out.pan) out.pan.value = pan;
@@ -435,7 +470,7 @@ export function createAudio() {
     musicFilter.Q.value = 0.5;
 
     musicFilter.connect(musicGain);
-    musicGain.connect(master);
+    musicGain.connect(buses.music);
 
     musicNextBeat = ctx.currentTime + 0.1;
   }
@@ -572,11 +607,11 @@ export function createAudio() {
     const pitchJit = 0.9 + Math.random() * 0.2;
 
     const p = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
-    const out = p || master;
+    const out = p || buses.effects;
     if (p) {
       stepSide = -stepSide;
       p.pan.value = stepSide * 0.08;
-      p.connect(master);
+      p.connect(buses.effects);
     }
 
     if (surface === 'water') {
@@ -734,7 +769,7 @@ export function createAudio() {
       g.gain.setValueAtTime(0, t);
       g.gain.linearRampToValueAtTime(0.018 * gainScale, t + 0.01);
       g.gain.linearRampToValueAtTime(0, t + dur);
-      osc.connect(g); g.connect(master);
+      osc.connect(g); g.connect(buses.effects);
       osc.start(t); osc.stop(t + dur + 0.015);
       osc.onended = () => { osc.disconnect(); g.disconnect(); };
     }
@@ -758,7 +793,7 @@ export function createAudio() {
     bg.gain.setValueAtTime(0, now);
     bg.gain.linearRampToValueAtTime(0.14 * intensity, now + 0.035);
     bg.gain.linearRampToValueAtTime(0, now + 0.38);
-    body.connect(bf); bf.connect(bg); bg.connect(master);
+    body.connect(bf); bf.connect(bg); bg.connect(buses.effects);
     body.start(now, Math.random() * 2, 0.42);
     body.onended = () => { body.disconnect(); bf.disconnect(); bg.disconnect(); };
 
@@ -775,7 +810,7 @@ export function createAudio() {
     sg.gain.setValueAtTime(0, now);
     sg.gain.linearRampToValueAtTime(0.095 * intensity, now + 0.025);
     sg.gain.linearRampToValueAtTime(0, now + 0.32);
-    spray.connect(sf); sf.connect(sg); sg.connect(master);
+    spray.connect(sf); sf.connect(sg); sg.connect(buses.effects);
     spray.start(now, Math.random() * 2, 0.36);
     spray.onended = () => { spray.disconnect(); sf.disconnect(); sg.disconnect(); };
 
@@ -787,11 +822,11 @@ export function createAudio() {
     const now = ctx.currentTime;
     const jit = 0.88 + Math.random() * 0.24;
     const p = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
-    const out = p || master;
+    const out = p || buses.effects;
     if (p) {
       swimSide = -swimSide;
       p.pan.value = swimSide * 0.16;
-      p.connect(master);
+      p.connect(buses.effects);
     }
 
     if (submerged) {
@@ -844,7 +879,7 @@ export function createAudio() {
     kg.gain.setValueAtTime(0, now + 0.07);
     kg.gain.linearRampToValueAtTime(running ? 0.055 : 0.036, now + 0.11);
     kg.gain.linearRampToValueAtTime(0, now + 0.28);
-    kick.connect(kf); kf.connect(kg); kg.connect(master);
+    kick.connect(kf); kf.connect(kg); kg.connect(buses.effects);
     kick.start(now + 0.07, Math.random() * 2, 0.24);
     kick.onended = () => { kick.disconnect(); kf.disconnect(); kg.disconnect(); };
   }
@@ -865,7 +900,7 @@ export function createAudio() {
     g.gain.setValueAtTime(0, now);
     g.gain.linearRampToValueAtTime(0.032, now + 0.08);
     g.gain.linearRampToValueAtTime(0, now + 0.38);
-    src.connect(flt); flt.connect(g); g.connect(master);
+    src.connect(flt); flt.connect(g); g.connect(buses.effects);
     src.start(now, Math.random() * 2, 0.42);
     src.onended = () => { src.disconnect(); flt.disconnect(); g.disconnect(); };
   }
@@ -882,7 +917,7 @@ export function createAudio() {
       g.gain.linearRampToValueAtTime(vol * weight, time + 0.003);
       g.gain.exponentialRampToValueAtTime(0.0002, time + dur);
       g.gain.linearRampToValueAtTime(0, time + dur + 0.01);
-      osc.connect(g); g.connect(master);
+      osc.connect(g); g.connect(buses.effects);
       osc.start(time); osc.stop(time + dur + 0.015);
       osc.onended = () => { osc.disconnect(); g.disconnect(); };
     }
@@ -909,7 +944,7 @@ export function createAudio() {
       pg.gain.linearRampToValueAtTime(0.075, now + 0.06);
       pg.gain.linearRampToValueAtTime(0.065, now + 0.42);
       pg.gain.linearRampToValueAtTime(0, now + 0.56);
-      pour.connect(pf); pf.connect(pg); pg.connect(master);
+      pour.connect(pf); pf.connect(pg); pg.connect(buses.effects);
       pour.start(now, Math.random() * 2, 0.6);
       pour.onended = () => { pour.disconnect(); pf.disconnect(); pg.disconnect(); };
 
@@ -926,7 +961,7 @@ export function createAudio() {
         fg.gain.setValueAtTime(0, now + 0.1);
         fg.gain.linearRampToValueAtTime(0.018, now + 0.25);
         fg.gain.linearRampToValueAtTime(0, now + 0.65);
-        fizz.connect(ff); ff.connect(fg); fg.connect(master);
+        fizz.connect(ff); ff.connect(fg); fg.connect(buses.effects);
         fizz.start(now + 0.1, Math.random() * 2, 0.6);
         fizz.onended = () => { fizz.disconnect(); ff.disconnect(); fg.disconnect(); };
       }
@@ -958,7 +993,7 @@ export function createAudio() {
       sg.gain.setValueAtTime(0, now + 0.13);
       sg.gain.linearRampToValueAtTime(0.042, now + 0.18);
       sg.gain.linearRampToValueAtTime(0, now + 0.29);
-      sip.connect(sf); sf.connect(sg); sg.connect(master);
+      sip.connect(sf); sf.connect(sg); sg.connect(buses.effects);
       sip.start(now + 0.13, Math.random() * 2, 0.18);
       sip.onended = () => { sip.disconnect(); sf.disconnect(); sg.disconnect(); };
 
@@ -974,7 +1009,7 @@ export function createAudio() {
         g.gain.setValueAtTime(0, t);
         g.gain.linearRampToValueAtTime(peak, t + 0.018);
         g.gain.linearRampToValueAtTime(0, t + 0.095);
-        osc.connect(g); g.connect(master);
+        osc.connect(g); g.connect(buses.effects);
         osc.start(t); osc.stop(t + 0.11);
         osc.onended = () => { osc.disconnect(); g.disconnect(); };
       }
@@ -999,7 +1034,7 @@ export function createAudio() {
       g.gain.linearRampToValueAtTime(0.36, now + 0.005);
       g.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
       g.gain.linearRampToValueAtTime(0, now + 0.31);
-      osc.connect(g); g.connect(master);
+      osc.connect(g); g.connect(buses.music);
       osc.start(now); osc.stop(now + 0.33);
       osc.onended = () => { osc.disconnect(); g.disconnect(); };
     } else if (hit === 2 || hit === 1) {
@@ -1014,7 +1049,7 @@ export function createAudio() {
       og.gain.setValueAtTime(0, now);
       og.gain.linearRampToValueAtTime(rim ? 0.18 : 0.16, now + 0.003);
       og.gain.linearRampToValueAtTime(0, now + (rim ? 0.065 : 0.12));
-      osc.connect(og); og.connect(master);
+      osc.connect(og); og.connect(buses.music);
       osc.start(now); osc.stop(now + 0.14);
       osc.onended = () => { osc.disconnect(); og.disconnect(); };
 
@@ -1031,7 +1066,7 @@ export function createAudio() {
         ng.gain.linearRampToValueAtTime(0.22, now + 0.004);
         ng.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
         ng.gain.linearRampToValueAtTime(0, now + 0.2);
-        src.connect(flt); flt.connect(ng); ng.connect(master);
+        src.connect(flt); flt.connect(ng); ng.connect(buses.music);
         src.start(now, Math.random() * 2, 0.22);
         src.onended = () => { src.disconnect(); flt.disconnect(); ng.disconnect(); };
       }
@@ -1050,7 +1085,7 @@ export function createAudio() {
       g.gain.linearRampToValueAtTime(open ? 0.12 : 0.11, now + 0.003);
       g.gain.exponentialRampToValueAtTime(0.001, now + dur);
       g.gain.linearRampToValueAtTime(0, now + dur + 0.015);
-      src.connect(hp); hp.connect(g); g.connect(master);
+      src.connect(hp); hp.connect(g); g.connect(buses.music);
       src.start(now, Math.random() * 2, dur + 0.03);
       src.onended = () => { src.disconnect(); hp.disconnect(); g.disconnect(); };
     } else if (hit === 5 || hit === 6 || hit === 7) {
@@ -1066,7 +1101,7 @@ export function createAudio() {
       g.gain.linearRampToValueAtTime(0.24, now + 0.005);
       g.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
       g.gain.linearRampToValueAtTime(0, now + 0.29);
-      osc.connect(g); g.connect(master);
+      osc.connect(g); g.connect(buses.music);
       osc.start(now); osc.stop(now + 0.31);
       osc.onended = () => { osc.disconnect(); g.disconnect(); };
     } else if (hit === 8) {
@@ -1085,7 +1120,7 @@ export function createAudio() {
         g.gain.setValueAtTime(0, t);
         g.gain.linearRampToValueAtTime(0.16, t + 0.003);
         g.gain.linearRampToValueAtTime(0, t + d);
-        src.connect(flt); flt.connect(g); g.connect(master);
+        src.connect(flt); flt.connect(g); g.connect(buses.music);
         src.start(t, Math.random() * 2, d + 0.02);
         src.onended = () => { src.disconnect(); flt.disconnect(); g.disconnect(); };
       }
@@ -1105,7 +1140,7 @@ export function createAudio() {
       g.gain.linearRampToValueAtTime(ride ? 0.11 : 0.15, now + 0.008);
       g.gain.exponentialRampToValueAtTime(0.001, now + dur);
       g.gain.linearRampToValueAtTime(0, now + dur + 0.03);
-      src.connect(flt); flt.connect(g); g.connect(master);
+      src.connect(flt); flt.connect(g); g.connect(buses.music);
       src.start(now, Math.random() * 2, dur + 0.05);
       src.onended = () => { src.disconnect(); flt.disconnect(); g.disconnect(); };
     } else {
@@ -1120,7 +1155,7 @@ export function createAudio() {
       g.gain.linearRampToValueAtTime(0.14, now + 0.004);
       g.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
       g.gain.linearRampToValueAtTime(0, now + 0.18);
-      osc1.connect(g); osc2.connect(g); g.connect(master);
+      osc1.connect(g); osc2.connect(g); g.connect(buses.music);
       osc1.start(now); osc2.start(now);
       osc1.stop(now + 0.2); osc2.stop(now + 0.2);
       osc1.onended = () => { osc1.disconnect(); osc2.disconnect(); g.disconnect(); };
@@ -1161,7 +1196,7 @@ export function createAudio() {
     const flt = ctx.createBiquadFilter();
     flt.type = 'lowpass';
     flt.connect(out);
-    out.connect(master);
+    out.connect(buses.music);
 
     const oscs = [];
     const extras = [];
@@ -1258,12 +1293,12 @@ export function createAudio() {
   }
 
   /* ============ HER KAREDE GÜNCELLEME ============ */
-  function update(dt, player, areaName, playing, billiardsActive) {
+  function update(dt, player, areaName, playing, billiardsActive, hour = 12) {
     if (!ready) return;
     const now = ctx.currentTime;
 
     // Menüdeyken sesleri hafifçe kıs, oyundayken tam aç
-    const targetMaster = muted ? 0 : (playing ? 0.85 : 0.30);
+    const targetMaster = muted ? 0 : (playing || now < loudUntil ? 0.85 : 0.30) * gainOf('all');
     smoothParam(master.gain, targetMaster, now, 0.12, 0.002);
 
     const p = player.pos;
@@ -1283,7 +1318,11 @@ export function createAudio() {
     seaPhase1 += dt * 0.72; // ~8.7 sn döngü
     seaPhase2 += dt * 0.49; // ~12.8 sn döngü
     seaUpdateAccum += dt;
-    if (targetSea > 0.005 && seaUpdateAccum >= 0.1) {
+    const wave = samples.bed('deniz', seaGain, targetSea > 0.005 ? 1 : 0);
+    if (wave) { // kayıtlı dalga hazır: yapay olan susar
+      smoothParam(seaSubGain.gain, 0, now, 0.4, 0.005);
+      smoothParam(seaWashGain.gain, 0, now, 0.4, 0.005);
+    } else if (targetSea > 0.005 && seaUpdateAccum >= 0.1) {
       seaUpdateAccum = 0;
       const swell = 0.55 + 0.30 * Math.sin(seaPhase1) + 0.15 * Math.sin(seaPhase2);
       const wash = Math.pow(0.5 + 0.5 * Math.sin(seaPhase1 - 0.65), 2.1) * 0.75 +
@@ -1292,6 +1331,17 @@ export function createAudio() {
       smoothParam(seaLowFilter.frequency, 160 + swell * 240, now, 0.18, 4);
       smoothParam(seaWashGain.gain, 0.06 + wash * 0.38, now, 0.15, 0.005);
       smoothParam(seaWashFilter.frequency, 650 + wash * 950, now, 0.15, 8);
+    }
+
+    // Gece bahçede cırcır böcekleri, gündüz deniz tarafında martılar
+    const outside = !indoors && !submerged, dark = hour >= 20 || hour < 5;
+    samples.bed('circir', buses.ambient, outside && dark ? 1 - seaProx * 0.6 : 0);
+    if (playing && outside && hour >= 6 && hour < 19 && seaProx > 0.1 && (nextGull -= dt) <= 0) {
+      nextGull = 14 + Math.random() * 26;
+      const pan = ctx.createStereoPanner?.() || ctx.createGain();
+      if (pan.pan) pan.pan.value = Math.random() * 1.6 - 0.8;
+      pan.connect(buses.ambient);
+      samples.play('marti', { out: pan, volume: 0.05 + seaProx * 0.09, rate: 0.9 + Math.random() * 0.2 });
     }
 
     // --- 2. OYUN SALONU (GAZİNO) SESİ ---
@@ -1304,6 +1354,7 @@ export function createAudio() {
     smoothParam(casinoGain.gain, casinoIntensity * 0.45, now, 0.22, 0.003);
     smoothParam(casinoFilter.frequency, dCasino < 0.5 ? 4200 : 1200 + casinoIntensity * 2200, now, 0.2, 15);
 
+    samples.bed('gazino', casinoFilter, casinoIntensity > 0.005 ? (hour >= 23 || hour < 8 ? 0.25 : 1) : 0);
     if (casinoIntensity > 0.08 && !muted && ctx.state === 'running') {
       nextCasinoEvent -= dt;
       if (nextCasinoEvent <= 0) {
@@ -1311,7 +1362,11 @@ export function createAudio() {
         const pan = (Math.random() * 2 - 1) * 0.7;
         const r = Math.random();
         const evVol = 0.65 + Math.random() * 0.35;
-        if (r < 0.42) playChipClink(now, pan, evVol);
+        const far = ctx.createStereoPanner?.() || ctx.createGain();
+        if (far.pan) far.pan.value = pan;
+        far.connect(casinoFilter);
+        if (samples.play(r < 0.42 ? 'fis' : r < 0.72 ? 'kart' : 'pul', { out: far, volume: 0.13 * evVol, rate: 0.92 + Math.random() * 0.16 })) { /* kayıt çaldı */ }
+        else if (r < 0.42) playChipClink(now, pan, evVol);
         else if (r < 0.72) playCardFlick(now, pan, evVol);
         else playWoodClack(now, pan, evVol);
       }
@@ -1325,10 +1380,14 @@ export function createAudio() {
     const inMusicZone = dDiningBar < 0.5 && p.y >= 3.4;
     musicIntensity = musicProx * upperFloor;
 
+    const recorded = samples.music('bar-muzik', musicFilter, musicIntensity > 0.008);
+    const night = areaName === 'Lobi' && (hour >= 21 || hour < 5);
+    samples.music('gece-muzik', nightGain, night);
+    smoothParam(nightGain.gain, night ? 0.3 : 0, now, 1.2, 0.003);
     smoothParam(musicGain.gain, musicIntensity * 0.48, now, 0.22, 0.003);
     // Kapalı/uzak konumdayken hoparlör sesi sıcak ve boğuk duyulur
-    smoothParam(musicFilter.frequency, inMusicZone ? 5000 : 1100 + musicIntensity * 2200, now, 0.22, 20);
-    if (!muted && ctx.state === 'running') scheduleMusic();
+    smoothParam(musicFilter.frequency, inMusicZone ? (recorded ? 14000 : 5000) : 1100 + musicIntensity * 2200, now, 0.22, 20);
+    if (!recorded && !muted && ctx.state === 'running') scheduleMusic();
 
     // --- 4. ADIM & YÜZME SESİ ---
     if (!playing || billiardsActive || player.fly) {
@@ -1410,8 +1469,46 @@ export function createAudio() {
     init();
     muted = !muted;
     localStorage.setItem('ses', muted ? 'kapali' : 'acik');
-    if (master && ctx) master.gain.setTargetAtTime(muted ? 0 : 0.85, ctx.currentTime, 0.05);
+    if (master && ctx) master.gain.setTargetAtTime(muted ? 0 : 0.85 * gainOf('all'), ctx.currentTime, 0.05);
     return muted;
+  }
+
+  function setLevel(id, value) {
+    if (!(id in levels) || !Number.isFinite(value)) return;
+    levels[id] = Math.min(1, Math.max(0, value));
+    localStorage.setItem('sesSeviyeleri', JSON.stringify(levels));
+    if (ready && buses[id]) buses[id].gain.setTargetAtTime(gainOf(id), ctx.currentTime, 0.03);
+  }
+
+  // Ayar menüsünde o türden kısa bir örnek
+  function preview(id) {
+    init();
+    if (!ready || muted) return;
+    const t = ctx.currentTime + 0.08;
+    loudUntil = t + (id === 'speech' ? 6 : 2.5);
+    if (id === 'music') [60, 64, 67, 72].forEach((midi, i) => {
+      const osc = ctx.createOscillator(), g = ctx.createGain(), at = t + i * 0.2;
+      osc.type = 'triangle';
+      osc.frequency.value = midiToFreq(midi);
+      g.gain.setValueAtTime(0, at);
+      g.gain.linearRampToValueAtTime(0.14, at + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + 0.9);
+      osc.connect(g).connect(buses.music);
+      osc.start(at);
+      osc.stop(at + 0.95);
+    });
+    else if (id === 'ambient') { // tek bir dalga
+      const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+      src.buffer = pinkBuf;
+      f.type = 'lowpass';
+      f.frequency.value = 900;
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(0.4, t + 0.7);
+      g.gain.linearRampToValueAtTime(0, t + 2.1);
+      src.connect(f).connect(g).connect(buses.ambient);
+      src.start(t);
+      src.stop(t + 2.2);
+    } else if (id !== 'speech') playChipClink(t, 0, 1.75, buses.effects);
   }
 
   document.addEventListener('visibilitychange', () => {
@@ -1430,7 +1527,16 @@ export function createAudio() {
     organStopAll,
     update,
     toggleMute,
+    setLevel,
+    preview,
+    level: id => levels[id],
+    gain: gainOf,
+    // Kayıtlı efekt; hazır değilse null (çağıran yapay sesini çalar)
+    prepareScenes: () => samples?.prepare(),
+    // out verilirse kanal atlanır, seviyesi burada uygulanır (final sahnesi)
+    sample: (name, { out, volume = 1, channel = 'effects', ...rest } = {}) => ready ? samples.play(name, { ...rest, out: out ?? buses[channel], volume: out ? volume * gainOf(channel) : volume }) : null,
     get muted() { return muted; },
-    get bus() { return ready ? { ctx, master } : null; }, // gösteri müziği buraya bağlanır
+    // Dışarıdan gelen sesler: master efekt kanalıdır, main ana çıkış
+    get bus() { return ready ? { ctx, master: buses.effects, speech: buses.speech, music: buses.music, main: master } : null; },
   };
 }

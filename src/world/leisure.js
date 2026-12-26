@@ -137,5 +137,5 @@ export function createLeisure(scene,player,seats,npcs,audio) {
     const text=drink[0]+' · H yudumla · '+left+'/3';
     if(status.textContent!==text) status.textContent=text;
   }
-  return {key,hint,update,seat,close};
+  return {get drink(){return !!drink;},key,hint,update,seat,close};
 }

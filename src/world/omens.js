@@ -46,9 +46,9 @@ export function createOmens({ scene, patch, player, camera, clock, audio, saves,
     const bus = audio.bus; if (!bus || gain < .003) return; const { ctx, master } = bus, t = ctx.currentTime + delay, o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain(); o.type = type; o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(freq * .5, t + len); f.type = 'lowpass'; f.frequency.value = cut;
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + .006); g.gain.exponentialRampToValueAtTime(.0008, t + len); o.connect(f).connect(g).connect(master); o.start(t); o.stop(t + len + .05);
   }
-  const knocks = (vol, twice, from = 0) => { for (let i = 0; i < (twice ? 6 : 3); i++) { const at = from + i * .52 + (i > 2 ? .9 : 0) + Math.random() * .03; hit(92, .26, vol, 260, at); hit(210, .09, vol * .35, 420, at, 'triangle'); } };
-  const rattle = () => { for (let i = 0; i < 5; i++) { hit(340 + i % 2 * 120, .08, .16, 1800, i * .075, 'square'); hit(110, .1, .22, 500, i * .075); } };
-  const slam = () => { hit(74, .9, .95, 340); hit(190, .35, .4, 900, 0, 'sawtooth'); hit(520, .09, .16, 2600, .5, 'square'); hit(410, .1, .16, 2200, .62, 'square'); };
+  const knocks = (vol, twice, from = 0) => { for (let i = 0; i < (twice ? 6 : 3); i++) { const at = from + i * .52 + (i > 2 ? .9 : 0) + Math.random() * .03; if (vol < .003 || audio.sample('vurus', { volume: vol * (.85 + Math.random() * .15), delay: at })) continue; hit(92, .26, vol, 260, at); hit(210, .09, vol * .35, 420, at, 'triangle'); } };
+  const rattle = () => { if (audio.sample('kapi-kolu', { volume: .4 })) return; for (let i = 0; i < 5; i++) { hit(340 + i % 2 * 120, .08, .16, 1800, i * .075, 'square'); hit(110, .1, .22, 500, i * .075); } };
+  const slam = () => { if (audio.sample('kapi-carpma', { volume: .95 })) return; hit(74, .9, .95, 340); hit(190, .35, .4, 900, 0, 'sawtooth'); hit(520, .09, .16, 2600, .5, 'square'); hit(410, .1, .16, 2200, .62, 'square'); };
 
   const noise = () => { const d = morning(clock.minutes); if (heard !== d) { heard = d; saves.save(); } };
   function boots() { // çizmeler: tezgâhın arkasından ya da o dolaşırken görülür
@@ -63,7 +63,7 @@ export function createOmens({ scene, patch, player, camera, clock, audio, saves,
     const y = at.y + dir.y * k - WALL.y, i = Math.round((at.z + dir.z * k - photoZ(0)) / WALL.step); return Math.abs(y) < .55 && i >= 0 && i < PHOTOS.length ? i : -1;
   }
   return {
-    get look() { return look; }, get open() { return open; }, get heard() { return heard; }, get red() { return red; }, wall, nook, seen,
+    get look() { return look; }, get open() { return open; }, get heard() { return heard; }, get slammed() { return slammed; }, get red() { return red; }, wall, nook, seen,
     hint() { return handy() ? 'E · Kapıyı yokla' : red && !player.fly ? BOOTS : look >= 0 && !player.fly ? engraved && look === PHOTOS.length - 1 ? `Bu haftanın kazananı · ${engraved} · Plaka yeni kazınmış` : caption(look) : ''; },
     key() {
       if (!handy() || open > .02) return false; rattle(); announce(RATTLE[tries++ % RATTLE.length]); if (late(clock.minutes) && reply <= 0) reply = 1.9; return true; // gece içeriden karşılık gelir

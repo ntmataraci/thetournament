@@ -10,13 +10,13 @@ export const TALK = [ // [söyleyen, söz, saniye]
   ['polis-1', 'İyi günler. Kayıp şahıslarla ilgili birkaç soru soracağız.', 4.6],
   ['lobi', 'Elbette. Buyurun, nasıl yardımcı olabilirim?', 3.8],
   ['polis-2', 'Geçen yaz on altı kişi bu otele giriş yapmış. Hiçbiri evine dönmemiş.', 5.4],
-  ['lobi', 'Hepsi ayrıldı efendim. Misafirlerimiz bazen… acele ayrılır.', 4.8],
+  ['lobi', 'Hepsi ayrıldı efendim. Misafirlerimiz bazen… acele ayrılır.', 5.4],
   ['polis-1', 'Defterinizde çıkış sütunu bomboş. On altı kişi, tek bir imza yok.', 5.2],
   ['lobi', 'Mürekkep bitmiştir.', 3.4],
   ['polis-2', 'Merdivenin altındaki kapı nereye iniyor?', 4],
-  ['lobi', 'Kazan dairesine. Anahtarı kayıp. Eski borular, bilirsiniz.', 4.8],
+  ['lobi', 'Kazan dairesine. Anahtarı kayıp. Eski borular, bilirsiniz.', 5.2],
   ['polis-1', 'Pazartesi arama izniyle geliriz.', 3.8],
-  ['lobi', 'Pazartesi. Tabii. Pazartesiye kadar her yeri temizlemiş oluruz.', 5.2],
+  ['lobi', 'Pazartesi. Tabii. Pazartesiye kadar her yeri temizlemiş oluruz.', 5.5],
 ];
 export const WARN = ['polis-2', 'Siz de misafir misiniz? Geceleri kapınızı kilitleyin.', 5];
 // Yol üzerinde t saniyede varılan yer: [x, z, yön, vardı mı]

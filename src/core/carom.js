@@ -11,6 +11,7 @@ export class Carom {
   }
   shoot(angle, power, side = 0, follow = 0) {
     if (this.moving) return;
+    this.knock?.('isteka', power);
     const ball = this.balls[0], speed = .35 + 4.65 * Math.min(1, Math.max(0, power));
     ball.vx = speed * Math.cos(angle);
     ball.vz = speed * Math.sin(angle);
@@ -50,6 +51,7 @@ export class Carom {
             q.x += nx*overlap; q.z += nz*overlap;
             const impulse = .98*((p.vx-q.vx)*nx + (p.vz-q.vz)*nz);
             if (impulse <= 0) continue;
+            this.knock?.('top', impulse / 3);
             p.vx -= impulse*nx; p.vz -= impulse*nz;
             q.vx += impulse*nx; q.vz += impulse*nz;
             if (i === 0) {
@@ -63,6 +65,7 @@ export class Carom {
           if (Math.abs(p.x) > A-R) {
             p.x = Math.sign(p.x)*(A-R);
             if (p.x*p.vx > 0) {
+              this.knock?.('bant', Math.abs(p.vx) / 4);
               if (i === 0) p.vz += this.railSpin(p.vx);
               p.vx *= -.84;
             }
@@ -70,6 +73,7 @@ export class Carom {
           if (Math.abs(p.z) > B-R) {
             p.z = Math.sign(p.z)*(B-R);
             if (p.z*p.vz > 0) {
+              this.knock?.('bant', Math.abs(p.vz) / 4);
               if (i === 0) p.vx -= this.railSpin(p.vz);
               p.vz *= -.84;
             }

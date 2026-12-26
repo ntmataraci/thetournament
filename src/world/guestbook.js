@@ -91,6 +91,7 @@ export function createGuestbook(npcs,player,physics,onExit,invites,feelings,cloc
       topic(0);
       const slip=omens.slip(person.id);
       if(slip) view.querySelector('p').textContent=slip;
+      feelings.voice(slip||view.querySelector('p').textContent);
     } else {
       view.innerHTML=`<article><header><h2>Misafir rehberi</h2><button data-close>N · Kapat</button></header>
         <p>Bir misafire yaklaş ve ona bakarak Q tuşuna bas. Konuştukça ve birlikte oynadıkça yakınlaşır, sana daha çok şey anlatırlar.</p>
@@ -126,6 +127,7 @@ export function createGuestbook(npcs,player,physics,onExit,invites,feelings,cloc
       }
     }
     view.querySelector('p').textContent=text;
+    feelings.voice(text);
     const answering=!!answers.childElementCount; // 8 ve 9 o sırada dertleşmenin cevabıdır
     for(const b of view.querySelectorAll('[data-omen]')) b.hidden=answering;
     status();
@@ -144,6 +146,7 @@ export function createGuestbook(npcs,player,physics,onExit,invites,feelings,cloc
     view.querySelector('.answers').replaceChildren();
     for(const b of view.querySelectorAll('[data-omen]')) b.hidden=false;
     view.querySelector('p').textContent=CHARACTERS[current.id].choice[j][1];
+    feelings.hush();
     status();
   }
   function ask(i) {
@@ -151,9 +154,11 @@ export function createGuestbook(npcs,player,physics,onExit,invites,feelings,cloc
     layer=-1;
     view.querySelector('.answers').replaceChildren();
     view.querySelector('p').textContent=omens.answer(current.id,asks[i].kind);
+    feelings.hush();
     for(const button of view.querySelectorAll('[data-topic]')) button.setAttribute('aria-pressed','false');
   }
   function close(invited=false) {
+    if(current) feelings.hush();
     if(current && !invited) current.talking=false;
     current=null;
     options=[];
@@ -175,5 +180,5 @@ export function createGuestbook(npcs,player,physics,onExit,invites,feelings,cloc
     else if(current && /^Digit[6-9]$/.test(code) && asks[Number(code.at(-1))-6-options.length]) ask(Number(code.at(-1))-6-options.length);
     else if(/^Digit[1-9]$/.test(code)) invite(Number(code.at(-1))-(current?6:1));
   }
-  return {get active(){return !view.hidden;},nearby,open,key,showInvites};
+  return {get active(){return !view.hidden;},get talk(){return current?.id??null;},nearby,open,key,showInvites};
 }

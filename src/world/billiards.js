@@ -3,6 +3,7 @@ import { STAKE } from '../core/wallet.js';
 import { CaromMatch } from '../games/matches.js';
 import * as THREE from 'three';
 import { M } from '../core/materials.js';
+import { versus, tally, createBoard } from '../games/scoreboard.js';
 import { Carom, X, Z, A, B, R } from '../core/carom.js';
 
 export function buildBilliards(b) {
@@ -43,7 +44,7 @@ export function buildBilliards(b) {
   });
 }
 
-export function createBilliards(scene, camera, addIndoor, wallet, saves) {
+export function createBilliards(scene, camera, addIndoor, wallet, saves, audio) {
   const pool=createMatchPool(wallet,saves,'carom');
   let entry,guest;
   function enter(opponent) {
@@ -56,8 +57,11 @@ export function createBilliards(scene, camera, addIndoor, wallet, saves) {
     document.body.classList.add('billiards');
     return true;
   }
-  const solo = new Carom(), hud = document.getElementById('carom');
+  const solo = new Carom(), hud = document.getElementById('carom'), board = createBoard(hud.querySelector('section'));
   let game=solo;
+  // Çarpma sesleri yalnız oynanan oyunda; rakibin aklından denediği vuruşlar sessizdir
+  const knock=(kind,force)=>{ if(active && force>.015) audio?.sample('bilardo-'+kind,{volume:Math.min(1,.12+force)*.55,rate:.95+Math.random()*.1}); };
+  const heard=run=>{ const g=game; g.knock=knock; try { run(); } finally { delete g.knock; } };
   const allowed=()=>game===solo || game.canShoot;
   const table = new THREE.Group();
   table.position.set(X,.79,Z);
@@ -116,7 +120,7 @@ export function createBilliards(scene, camera, addIndoor, wallet, saves) {
   function update(dt, keys) {
     const rival=game.opponent;
     const lastTurn=game.turn;
-    game.update(dt);
+    heard(()=>game.update(dt));
     if(rival && lastTurn!==game.turn) {
       side=follow=0;
       charge=null;
@@ -179,12 +183,14 @@ export function createBilliards(scene, camera, addIndoor, wallet, saves) {
     }
     const status = game.moving ? 'Toplar hareket ediyor' : charge !== null ? 'Güç %'+Math.round(charge*100) :
       !game.shots ? 'Beyazla iki renkli topa da dokun' : game.hits === 3 ? 'Karambol  +1' : 'İsabet  '+Number(!!game.hits)+' / 2';
-    hud.querySelector('strong').textContent = 'Üç top   ·   Puan '+game.score+'   ·   Vuruş '+game.shots+'   —   '+status;
+    hud.querySelector('div>strong').textContent = status;
+    if(!rival) board.draw(tally([['Puan',game.score],['Vuruş',game.shots]]));
     if(rival) {
       if(ended) entry.finish(game.winner?-1:1);
       const turn=ended?(game.winner?rival.name+' kazandı':'Kazandın!')+' · '+(wallet.cash>=STAKE?'R rövanş · '+price:insufficient):
         game.turn?'Sarı oynuyor':charge!==null?status:game.moving?'Beyaz oynuyor':'Beyaz sende';
-      hud.querySelector('strong').textContent='Sen '+game.points[0]+' – '+game.points[1]+' '+rival.name+' · İlk '+game.goal+' puan · '+turn+' · '+entry.bet.label;
+      hud.querySelector('div>strong').textContent=turn;
+      board.draw(versus({rival:rival.name,points:game.points,turn:ended?null:game.turn,colors:['#ffffff','#f5d020'],title:'İlk '+game.goal+' puan',detail:entry.bet.label}),game.points);
     }
     hud.querySelector('progress').value = charge ?? 0;
   }
@@ -195,7 +201,7 @@ export function createBilliards(scene, camera, addIndoor, wallet, saves) {
     enter, hint:()=>pool.hint('carom'),
     aim(dx) { if (allowed() && !game.moving) angle += dx*.003; },
     press() { if (allowed() && !game.moving && charge === null) charge = 0; },
-    release() { if (allowed() && charge !== null) game.shoot(angle,charge,side,follow); charge = null; },
+    release() { if (allowed() && charge !== null) heard(()=>game.shoot(angle,charge,side,follow)); charge = null; },
     cancel() { charge = null; },
     reset() { if(active && !entry.bet.active) enter(guest); },
     update, exit

@@ -66,11 +66,12 @@ export function createLeague({ scene, patch, wallet, clock, guests, onFinish, on
 
   refresh();
   return {
+    get shown() { return !panel.hidden; },
     get over() { return !end.hidden; },
     get rows() { return rows(); },
     canPay: id => remote ? (remote.rows.find(g => g.id === id)?.total ?? 0) >= STAKE : !!save.final || (field(clock.minutes).find(g => g.id === id)?.total ?? 0) >= STAKE,
     toggle() { panel.hidden = !panel.hidden; },
-    addDeal,
+    addDeal, deal: (id, gain) => remote ? remote.deal(id, gain) : addDeal(id, gain), // masadaki çip kazancı
     // Odaya girince sahibinin sıralaması görünür; kendi haftan olduğu gibi bekler
     follow(rows, deal) { remote = { rows, deal }; dirty = true; },
     release() { remote = null; dirty = true; },

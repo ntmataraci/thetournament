@@ -3,23 +3,26 @@ import { CHARACTERS } from './characters.js';
 import { EMOTES } from './emotes.js';
 import { createMemory } from './memory.js';
 import { speak } from './voice.js';
+import { VOICED } from './voiceLines.js';
 import './feelings.css';
 
 export const fullName = n => { const a = CHARACTERS[n.id]?.alias; return a ? `${a} · ${n.name}` : n.name; };
 // Maç sonunda karakterin tepkisi: hareket, söz, ses ve masadayken canlı portresi
-export function createFeelings({ npcs, player, audio, saves, clock, renderer, scene }) {
+export function createFeelings({ npcs, player, audio, voiceover, saves, clock, renderer, scene }) {
   const memory = createMemory(saves), line = {};
   const say = document.createElement('div'); say.id = 'say'; say.hidden = true; say.setAttribute('role', 'status');
   const pic = document.createElement('canvas'); pic.id = 'portrait'; pic.width = 352; pic.height = 416; pic.hidden = true; document.body.append(pic, say);
   const g = pic.getContext('2d'), cam = new THREE.PerspectiveCamera(30, 352 / 416, .1, 90), size = new THREE.Vector2();
-  let left = 0, model = null, hold = 0, wait = 0;
+  let left = 0, spokeAt = -1e9, turn = 0, model = null, hold = 0, wait = 0;
   const find = id => npcs.list.find(n => n.id === id);
 
-  function speech(n, act, text) { say.innerHTML = '<small></small><p></p>'; say.firstChild.textContent = fullName(n) + (act ? ' · ' + EMOTES[act].text : ''); say.lastChild.textContent = '“' + text + '”'; say.hidden = false; left = 5.5; }
+  function speech(n, act, text, silent = false) { say.innerHTML = '<small></small><p></p>'; say.firstChild.textContent = fullName(n) + (act ? ' · ' + EMOTES[act].text : ''); say.lastChild.textContent = '“' + text + '”'; say.hidden = false; left = 5.5; const mine = ++turn;
+    if (silent) voiceover?.stop(); else voiceover?.play(text, { volume: Math.min(1, Math.max(.35, 1.15 - near(n) / 24)) }).then(s => { if (s && mine === turn && left > 0) left = Math.max(left, s + .4); }); } // altyazı ses bitene kadar kalır
   function express(n, kind, { small = false, volume = 1, quiet = false } = {}) {
     const c = CHARACTERS[n.id]?.[kind]; if (!c) return; const [act, lines] = c, i = line[n.id + kind] = ((line[n.id + kind] ?? -1) + 1) % lines.length;
     n.emote = { act, t: 0, dur: EMOTES[act].dur * (small ? .6 : 1) }; n.pause = Math.max(n.pause, n.emote.dur);
-    if (!small) speak(audio.bus, act, n.model === 'man', volume); if (!quiet) speech(n, act, lines[i]);
+    const spoken = !quiet && act !== 'clap' && VOICED.has(lines[i]); // kayıtlı sözün gülmesi, kızması zaten içinde
+    if (!small && !spoken) speak(audio.bus, act, n.model === 'man', volume); if (quiet) return; const now = performance.now(), silent = small && now - spokeAt < 45000; if (!silent) spokeAt = now; speech(n, act, lines[i], silent); // masada her elde konuşup durmasın
   }
   const near = n => Math.hypot(n.root.position.x - player.pos.x, n.root.position.y - player.pos.y, n.root.position.z - player.pos.z);
   function draw(n) { // portre ana görüntüden önce küçük bir köşeye çizilip kopyalanır
@@ -32,6 +35,7 @@ export function createFeelings({ npcs, player, audio, saves, clock, renderer, sc
   }
   return {
     memory, speech,
+    voice: text => voiceover?.play(text), hush: () => voiceover?.stop(), // sohbet penceresi
     // gain > 0: misafir kazandı. small: maç içindeki tek el
     react(id, gain, small = false) {
       const n = find(id); if (!n) return; if (!small) memory.result(id, gain);

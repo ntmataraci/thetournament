@@ -116,6 +116,7 @@ function plan(state) {
 
 export class Tavla {
   #moves=[];
+  #back=[]; // bu turda oynanan pullardan önceki hâller
   constructor() {
     this.points=Array(24).fill(0);
     for(const [i,[n,c]] of Object.entries(TAVLA_START)) this.points[i]=c?-n:n;
@@ -138,6 +139,8 @@ export class Tavla {
     if(moves.length) {
       const chosen=moves.find(m=>m.from===move?.from && m.to===move?.to && m.die===move?.die);
       if(!chosen) return;
+      const {points,bar,off,dice,message}=this;
+      this.#back.push({points,bar,off,dice,message});
       Object.assign(this,applyMove(this,chosen));
       const label=i=>i===BAR?'Kırık':i===OFF?'Dışarı':i+1;
       this.message=(this.turn?'Rakip':'Sen')+' · '+label(chosen.from)+' → '+label(chosen.to);
@@ -149,6 +152,12 @@ export class Tavla {
       this.done=true;
       this.result=(this.turn?-1:1)*(this.off[1-this.turn]?1:2);
     } else if(!this.dice.length) this.turn=1-this.turn;
+    if(this.done || !this.dice.length) this.#back=[]; // sıra geçti, artık geri alınamaz
+  }
+  get canUndo() {return !this.done && !this.turn && this.#back.length>0;}
+  undo() {
+    if(!this.canUndo) return;
+    Object.assign(this,this.#back.pop());
   }
   bot() {
     if(this.done) return;

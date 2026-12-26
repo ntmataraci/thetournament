@@ -12,18 +12,23 @@
 #salon button{border:1px solid #bf9f65;background:#f1d5a1;color:#211c15;border-radius:6px;padding:.7em 1.5em;font-weight:600;text-align:center}
 #salon .exit{background:transparent;color:#efdab1;font-size:.9em}
 #salon button:enabled:hover{filter:brightness(1.16);box-shadow:0 0 0 2px #fff7cd}
-#salon .result{font-size:1.2em;color:#fff3c2}
+#salon .result{width:max-content;max-width:100%;margin:0 auto;padding:.3em 1em;border-radius:8px;font:700 1.5em/1.25 Georgia,serif;color:#fff3c2;background:#ffffff14}
+#salon .win{background:#1f5a38;color:#d6ffe0}
+#salon .lose{background:#6a2a2a;color:#ffe1da}
+#salon .undo{background:transparent;color:#ffe3a3}
 #salon .card{display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;width:min(13vw,9vh);aspect-ratio:5/7;background:#fffaf0;border-radius:7%;box-shadow:1px 4px 6px #0004;padding:.25em;color:#152433;font:bold min(4vw,3.2vh) Georgia}
 #salon .card b{align-self:center;font-size:1.8em}
 #salon .red{color:#b42e38}
 #salon .back{background:repeating-linear-gradient(45deg,#713039 0 4px,#843f46 4px 6px);border:3px solid #ffedc9;align-items:center;justify-content:center;color:#ffedc9}
 #salon .empty{background:#09212844;border:1px dashed #e5d4ba66;box-shadow:none}
-#salon .chain{min-height:16vh;display:flex;align-content:center;justify-content:center;flex-wrap:wrap;gap:4px}
+#salon .chain{min-height:16vh;display:flex;align-items:center;align-content:center;justify-content:center;flex-wrap:wrap;gap:4px}
 #salon .tile{display:inline-flex;background:#fff7e3;color:#202328;border-radius:5px;box-shadow:0 3px #b9ad94;font:clamp(20px,4vh,42px)/1.12 "Segoe UI Symbol",sans-serif}
 #salon .tile i,#salon .dice i{display:inline-grid;grid-template:repeat(3,1fr)/repeat(3,1fr);vertical-align:middle;width:1.12em;height:1.12em;padding:.12em;place-items:center}
 #salon .tile b,#salon .dice b{width:73%;aspect-ratio:1;background:currentColor;border-radius:50%}
 #salon .dice i{background:#fff7e3;color:#281c15;border-radius:16%;box-shadow:0 3px #b9ad94}
 #salon .tile i+i{border-left:1px solid #9e9482}
+#salon .across{flex-direction:column}
+#salon .across i+i{border-left:0;border-top:1px solid #9e9482}
 #salon .piece{background:transparent;padding:3px;border-color:#e8bc75}
 #salon .piece:disabled{opacity:.52;cursor:default;border-color:transparent}
 #salon .chosen{outline:3px solid #ffdc73;outline-offset:-2px}
@@ -52,3 +57,21 @@
 #salon .stakes input{width:7em;margin-left:.5em;background:#0b1e23;color:#fff5db;border:1px solid #bf9f65;border-radius:6px;text-align:center;padding:.55em;font:inherit}
 #salon .stakes output{color:#f8dfad}
 #salon .token:disabled,#salon [data-id="deal"]:disabled{opacity:.42;cursor:not-allowed}
+#salon .dealt{animation:dealt var(--pace,.3s) cubic-bezier(.2,.75,.3,1) backwards}
+#salon .flip{animation:flip var(--pace,.3s) ease-out backwards}
+@keyframes dealt{from{transform:translate(38vw,-32vh) rotate(150deg);opacity:0}35%{opacity:1}}
+@keyframes flip{from{transform:rotateY(90deg)}}
+@media(prefers-reduced-motion:reduce){#salon .dealt,#salon .flip{animation:none}}
+#salon .seats{display:flex;justify-content:center;align-items:flex-start;flex-wrap:wrap;gap:.7em}
+#salon .seat{min-width:7.4em;padding:.5em .6em .4em;border-radius:10px;background:#0b1a1c80;border:2px solid #ffffff1c}
+#salon .seat .name{font-weight:600;margin-bottom:.35em;white-space:nowrap}
+#salon .seat .name i{display:inline-grid;place-items:center;width:1.45em;height:1.45em;margin-left:.4em;border-radius:50%;background:#fff6df;color:#2b2520;font:700 .78em/1 Georgia,serif}
+#salon .seat small{display:block;margin-top:.35em;font-size:max(12px,.86em);color:#f1dfb9}
+#salon .seat .row{gap:.25em}
+#salon .seat .card{width:min(9vw,6.2vh);font-size:min(3vw,2.2vh)}
+#salon .seat .tile{font-size:clamp(13px,2.4vh,24px)}
+#salon .now{border-color:#ffd166;background:#2b2a17c0}
+#salon .won{border-color:#8fe0a4;background:#1f5a38b0}
+#salon .seat.out{opacity:.5}
+#salon .count{min-width:3.2em;background:#0b1e23;color:#fff5db}
+#salon .count[aria-pressed=true]{background:#f1d5a1;color:#211c15;outline:3px solid #ffd982;outline-offset:2px}

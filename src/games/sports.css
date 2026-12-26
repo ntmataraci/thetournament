@@ -3,5 +3,5 @@
 #sports header,#sports footer{position:absolute;left:50%;transform:translateX(-50%);width:max-content;max-width:96%;padding:.55em 1.25em;background:#102a27ed;border:1px solid #f5d69b70;border-radius:.6em;box-shadow:0 3px 12px #0003}
 #sports header{top:1.5%}
 #sports footer{bottom:1.5%;color:#ffe6b4}
-#sports span{display:block;margin-top:.2em;color:#f8d69b}
+#sports header>span{display:block;margin-top:.2em;color:#f8d69b}
 #sports progress{width:100%;height:9px;accent-color:#ffd678}

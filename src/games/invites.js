@@ -89,5 +89,10 @@ export function createInvites(npcs,player,tables,billiards,sports,salon,clock,ca
     }
     playing=null;
   }
-  return {get guest(){return playing;},near,candidates,choices,start,finish,availability};
+  // Masaya E ile oturunca boş koltuklara gelenler: önce yakındakiler, sonra oteldeki öbür misafirler
+  function company(v,n) {
+    const near=candidates(v), rest=npcs.list.filter(g=>g.room && !near.includes(g) && !taken(g.id) && canPay(g.id)).sort(()=>Math.random()-.5);
+    return [...near,...rest].slice(0,n).map(g=>rival(g,v.type,temper(g.id)));
+  }
+  return {company,get guest(){return playing;},near,candidates,choices,start,finish,availability};
 }

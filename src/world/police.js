@@ -12,7 +12,7 @@ function officer(asset, def) {
   return body;
 }
 // Üçüncü gün 12:00: iki polis gelir, resepsiyona kayıpları sorar, eli boş döner
-export function createPolice({ scene, patch, npcs, player, clock, saves, speech, announce }) {
+export function createPolice({ scene, patch, npcs, player, clock, saves, speech, announce, voiceover }) {
   const old = saves.part('polis', () => [state]); let state = Array.isArray(old) && [1, 2].includes(old[0]) ? old[0] : 0,  list = null, t = 0, phase = null, line = -1, left = 0, warned = false;
   const paths = COPS.map(pathOf), back = paths.map(p => [...p].reverse()), find = id => npcs.list.find(n => n.id === id), who = id => list.find(o => o.id === id) ?? find(id);
   function build() {
@@ -29,7 +29,7 @@ export function createPolice({ scene, patch, npcs, player, clock, saves, speech,
     // hush: rehber ya da sohbet açık; yürüyüş sürer, konuşma bekler
     update(dt, hush) {
       if (state || !dt) return; const m = clock.minutes, p = player.pos;
-      if (!phase) { if (m < VISIT.from || !npcs.nav.ready || !npcs.list.length) return; if (m > VISIT.to) { state = 2; saves.save(); return; } build(); phase = 'come'; t = 0; line = -1; left = 0; announce('Otelin önünde bir polis arabası durdu. İki polis lobiye giriyor.'); }
+      if (!phase) { if (m < VISIT.from || !npcs.nav.ready || !npcs.list.length) return; if (m > VISIT.to) { state = 2; saves.save(); return; } build(); voiceover?.preload([...TALK, WARN].map(l => l[1])); phase = 'come'; t = 0; line = -1; left = 0; announce('Otelin önünde bir polis arabası durdu. İki polis lobiye giriyor.'); }
       if (m > VISIT.to + 180) { end(); return; } // gün atlandı
       t += dt; const near = Math.hypot(p.x - 7.2, p.y * 2, p.z + 5.3);
       if (phase === 'come' && move(dt, paths)) { phase = 'wait'; }

@@ -25,6 +25,6 @@ const VOICES = {
 };
 const KIND = { laugh: 'laugh', cry: 'cry', rage: 'rage', cheer: 'cheer', sulk: 'sigh', shrug: 'sigh', tremble: 'sigh', swoon: 'sigh', clap: 'clap', dance: 'hum' };
 export function speak(bus, act, man, volume) {
-  const f = VOICES[KIND[act]]; if (!bus || !f || !(volume > .02)) return; const { ctx, master } = bus, g = ctx.createGain(); g.gain.value = volume * .5; g.connect(master);
+  const f = VOICES[KIND[act]]; if (!bus || !f || !(volume > .02)) return; const { ctx, speech } = bus, g = ctx.createGain(); g.gain.value = volume * .5; g.connect(speech);
   f(ctx, g, ctx.currentTime + .06, man ? 118 : 205); setTimeout(() => g.disconnect(), 8000);
 }

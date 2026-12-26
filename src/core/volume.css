@@ -1,0 +1,8 @@
+#sound{border:1px solid rgba(236,217,173,.4);border-radius:3px;padding:10px 12px 12px;margin-bottom:14px;font-size:14px}
+#sound header{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+#sound h2{font:400 18px Georgia,serif;margin:0}
+#sound header button{border:1px solid rgba(236,217,173,.4);border-radius:3px;padding:4px 10px;font-size:13px}
+#sound header button[aria-pressed=true]{background:#ecd9ad;color:#2b2520}
+#sound label{display:grid;grid-template-columns:76px 1fr 42px;gap:10px;align-items:center;padding:3px 0}
+#sound input{width:100%;margin:0;accent-color:#ecd9ad;cursor:pointer}
+#sound output{text-align:right;color:#d9cbb6;font-variant-numeric:tabular-nums}
